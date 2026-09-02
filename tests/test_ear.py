@@ -1,11 +1,12 @@
 import asyncio
 import json
+import socket
 import urllib.request
 
 import pytest
 from websockets.asyncio.client import connect
 
-from jarvis.ear import Telinga
+from jarvis.ear import PortTerpakai, Telinga
 
 # Port khusus tes, dijauhkan dari port konfigurasi (8765) supaya tidak
 # bentrok dengan JARVIS yang mungkin sedang jalan.
@@ -156,4 +157,134 @@ async def test_halaman_telinga_dilayani():
         assert "__BAHASA__" not in isi
         assert "__TOMBOL__" not in isi
     finally:
+        await t.tutup()
+
+
+async def test_halaman_memuat_semua_bagian_yang_dipakai_javascript():
+    """Tampilan boleh dirombak, tapi ID yang dipegang JavaScript tidak boleh
+    hilang — kalau salah satu lenyap, halamannya diam tanpa error di layar."""
+    t = Telinga(port=PORT + 20, bahasa="id-ID")
+    await t.mulai()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT + 21}/", timeout=3) as r:
+            isi = r.read().decode("utf-8")
+        for nama in ("akar", "keadaan", "bicara", "petunjuk", "aliran", "detail",
+                     "kaki", "jam", "s1", "s2", "s3",
+                     "tirai", "izinAksi", "izinTool", "izinSisa",
+                     "izinYa", "izinTidak"):
+            assert f'id="{nama}"' in isi, f"id={nama} hilang dari halaman"
+    finally:
+        await t.tutup()
+
+
+async def test_berkas_three_js_dilayani():
+    """Inti partikel butuh three.js dari folder vendor. Dilayani lokal, bukan
+    dari CDN, supaya halaman tetap utuh tanpa internet."""
+    t = Telinga(port=PORT + 22, bahasa="id-ID")
+    await t.mulai()
+    try:
+        for nama in ("three.module.min.js", "three.core.min.js"):
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{PORT + 23}/vendor/{nama}", timeout=5
+            ) as r:
+                assert r.status == 200
+                assert "javascript" in r.headers.get("Content-Type", "")
+                isi = r.read()
+            assert len(isi) > 100_000            # berkasnya utuh, bukan halaman HTML
+            assert b"<title>" not in isi[:200]   # bukan ear_page.html yang salah kirim
+    finally:
+        await t.tutup()
+
+
+async def test_path_tak_dikenal_tetap_mengembalikan_halaman():
+    """Perilaku lama dipertahankan: apa pun selain berkas vendor tetap halaman,
+    supaya /favicon.ico dan alamat salah ketik tidak jadi 404 yang mengagetkan."""
+    t = Telinga(port=PORT + 24, bahasa="id-ID")
+    await t.mulai()
+    try:
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{PORT + 25}/entah-apa", timeout=3
+        ) as r:
+            assert "<title>JARVIS</title>" in r.read().decode("utf-8")
+    finally:
+        await t.tutup()
+
+
+async def test_vendor_tidak_bisa_dipakai_menjangkau_berkas_lain():
+    """Nama berkas vendor dibatasi daftar tetap. Tanpa itu, `..` di alamat bisa
+    membaca berkas mana pun di komputer lewat server yang sedang menyala."""
+    t = Telinga(port=PORT + 26, bahasa="id-ID")
+    await t.mulai()
+    try:
+        for jahat in ("/vendor/../ear.py", "/vendor/../../CLAUDE.md",
+                      "/vendor/..%2Fear.py"):
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{PORT + 27}{jahat}", timeout=3
+            ) as r:
+                isi = r.read().decode("utf-8", "replace")
+            # Bukan 404 — path tak dikenal memang mengembalikan halaman.
+            # Yang penting: isinya halaman, bukan berkas sumber.
+            assert "<title>JARVIS</title>" in isi
+            assert "import asyncio" not in isi
+    finally:
+        await t.tutup()
+
+
+# ---------- port yang bentrok ----------
+
+def _tahan(port: int) -> socket.socket:
+    """Duduki satu port, seperti JARVIS lama yang masih hidup."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(("127.0.0.1", port))
+    s.listen(1)
+    return s
+
+
+async def test_port_websocket_terpakai_menyebut_port_yang_benar():
+    penghalang = _tahan(PORT + 30)
+    t = Telinga(port=PORT + 30, bahasa="id-ID")
+    try:
+        with pytest.raises(PortTerpakai) as e:
+            await t.mulai()
+        assert e.value.port == PORT + 30
+        assert "websocket" in e.value.guna.lower()
+    finally:
+        penghalang.close()
+        await t.tutup()
+
+
+async def test_port_halaman_terpakai_juga_dikenali():
+    """Ini yang dulu lolos.
+
+    Port halaman bentrok memberi errno 13 di Windows (WSAEACCES), bukan 10048
+    seperti port WebSocket — jadi pemeriksaan errno di main.py melesat dan
+    pengguna tetap mendapat traceback, padahal justru ini kasus yang paling
+    sering: dua JARVIS menyala berbarengan. Pesannya juga menyebut port yang
+    salah, karena selalu menyebut port WebSocket.
+    """
+    penghalang = _tahan(PORT + 33)
+    t = Telinga(port=PORT + 32, bahasa="id-ID")
+    try:
+        with pytest.raises(PortTerpakai) as e:
+            await t.mulai()
+        assert e.value.port == PORT + 33, "harus menyebut port halaman"
+        assert "halaman" in e.value.guna.lower()
+    finally:
+        penghalang.close()
+        await t.tutup()
+
+
+async def test_websocket_ikut_ditutup_kalau_port_halaman_gagal():
+    """Kalau bagian kedua gagal, bagian pertama tidak boleh ditinggal hidup —
+    kalau tidak, mencoba lagi malah bentrok dengan sisa percobaan sebelumnya."""
+    penghalang = _tahan(PORT + 35)
+    t = Telinga(port=PORT + 34, bahasa="id-ID")
+    try:
+        with pytest.raises(PortTerpakai):
+            await t.mulai()
+        # Port WebSocket-nya harus sudah bebas lagi.
+        lagi = _tahan(PORT + 34)
+        lagi.close()
+    finally:
+        penghalang.close()
         await t.tutup()

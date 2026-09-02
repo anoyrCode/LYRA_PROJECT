@@ -2,254 +2,358 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JARVIS</title>
+
+<!--
+  Tampilan mengikuti APEX-UI (github.com/RubenM1990/APEX-UI, kode MIT):
+  inti partikel cyan, cincin emas, latar plasma WebGL, bilah status bawah.
+  Nama dan merek "Apex" milik mereka dan tidak ikut dibawa ke sini.
+
+  Bedanya dengan aslinya: di sana orb bereaksi karena di-klik, di sini ia
+  bereaksi karena suara Anda benar-benar masuk — level mikrofon yang sudah
+  dihitung halaman ini dipakai langsung sebagai tenaga animasinya.
+
+  Susunan skripnya sengaja dipisah tiga:
+    1. skrip biasa  — WebSocket, mikrofon, dialog izin  (WAJIB jalan)
+    2. skrip biasa  — latar plasma, WebGL mentah        (boleh gagal)
+    3. skrip module — inti partikel, three.js           (boleh gagal)
+  Kalau three.js atau WebGL tidak ada, dua lapis hiasan itu mati sendiri dan
+  JARVIS tetap bisa dipakai. Hiasan tidak boleh menjatuhkan alat kerja.
+-->
+
 <style>
   :root {
-    --panel:  #17150F;
-    --raised: #201D16;
-    --sunk:   #121009;
-    --rule:   #342E22;
-    --bone:   #EFE7D6;
-    --dim:    #8C8271;
-    --faint:  #4A4335;
-    --amber:  #F0A93C;
-    --sage:   #86A46E;
-    --rust:   #C86242;
+    /* Palet APEX. */
+    --hitam:    #04080f;
+    --cyan:     #00e5ff;
+    --bola:     #c8f7ff;
+    --emas:     #f5a623;
+    --emas-tua: #ffb733;
+    --emas-muda:#ffe6ad;
+    --merah:    #ff5f56;
+
+    --kaca:   rgba(10, 20, 30, .55);
+    --garis:  rgba(0, 229, 255, .18);
+    --tulang: #dceef5;
+    --redup:  #6f8b98;
+    --samar:  #3d5560;
 
     --mono:  "Cascadia Mono", Consolas, ui-monospace, monospace;
     --serif: "Sitka Heading", "Sitka Text", Georgia, serif;
 
-    --aksen: var(--sage);
+    --aksen: var(--cyan);
   }
 
   *, *::before, *::after { box-sizing: border-box; }
 
+  html, body { height: 100%; }
   body {
     margin: 0;
-    min-height: 100vh;
-    background:
-      radial-gradient(120% 80% at 50% -10%, #221E15 0%, transparent 60%),
-      var(--panel);
-    color: var(--bone);
+    background: var(--hitam);
+    color: var(--tulang);
     font-family: var(--mono);
     font-size: 13px;
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
-    display: flex;
-    justify-content: center;
+    overflow: hidden;                 /* dunia diam, hanya percakapan bergulir */
   }
 
-  /* Butiran halus supaya panelnya terasa seperti permukaan, bukan bidang datar. */
-  body::before {
-    content: "";
-    position: fixed; inset: 0;
+  /* ---------- dua lapis WebGL ---------- */
+  /* Keduanya di belakang segalanya dan tidak bisa diklik. Kalau salah satu
+     gagal dinyalakan, ia dibuang dari DOM — bukan dibiarkan jadi kotak hitam. */
+
+  #latar, #inti {
     pointer-events: none;
-    opacity: .05;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0;
+    transition: opacity .8s ease;
   }
+  /* Latar menutupi seluruh layar dan diam di belakang segalanya.
 
-  .panel {
-    position: relative;
-    width: 100%; max-width: 660px;
-    padding: 1.6rem 2rem 2rem;
+     Redup sekali disengaja — 0.18 diambil dari APEX. Pada kecerahan penuh
+     gelombangnya melintasi teks percakapan dan membuatnya susah dibaca; ini
+     latar, bukan isi. */
+  #latar {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+    opacity: 0;
+  }
+  #latar.nyala { opacity: .18; }
+
+  /* Inti partikel menempel pada orb, BUKAN pada tengah layar. Sebelumnya ia
+     dipasang `fixed` di tengah viewport sementara cincinnya diatur flexbox —
+     begitu tata letak berubah (percakapan muncul), keduanya berpisah dan
+     partikelnya melayang di luar cincin. */
+  #inti {
+    position: absolute;
+    inset: -14%;              /* sedikit meluber keluar cincin, seperti APEX */
+    z-index: 0;
+  }
+  #inti.nyala { opacity: 1; }
+
+  /* ---------- kerangka halaman ---------- */
+
+  .dunia {
+    position: relative; z-index: 2;
+    height: 100%;
     display: flex; flex-direction: column;
-    min-height: 100vh;
+    padding: 1rem 1.2rem 0;
   }
 
-  /* ---------- kepala ---------- */
+  /* ---------- HUD kiri atas ---------- */
 
-  header {
-    display: flex; align-items: center; gap: .7rem;
-    padding-bottom: 1.2rem;
-    border-bottom: 1px solid var(--rule);
+  .hud {
+    display: flex; align-items: flex-start; gap: 1.4rem;
+    font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--redup);
+    flex: none;
   }
+  .hud-jam {
+    font-size: 22px; letter-spacing: .06em;
+    color: var(--emas-muda);
+    line-height: 1.05;
+    text-shadow: 0 0 18px rgba(245, 166, 35, .45);
+    font-variant-numeric: tabular-nums;
+  }
+  .hud-tgl { font-size: 9px; color: var(--samar); letter-spacing: .2em; }
+  .hud-blok { display: flex; flex-direction: column; gap: .15rem; }
+
+  .hud-keadaan { display: flex; align-items: center; gap: .5rem; padding-top: .3rem; }
   .lampu {
-    width: 8px; height: 8px; border-radius: 50%;
+    width: 7px; height: 7px; border-radius: 50%;
     background: var(--aksen); flex: none;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--aksen) 20%, transparent),
-                0 0 12px color-mix(in srgb, var(--aksen) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--aksen) 18%, transparent),
+                0 0 14px color-mix(in srgb, var(--aksen) 65%, transparent);
     transition: background .3s, box-shadow .3s;
   }
   #keadaan {
-    font-size: 10px; font-weight: 700;
-    letter-spacing: .2em; text-transform: uppercase;
+    font-size: 10px; font-weight: 700; letter-spacing: .22em;
     color: var(--aksen);
     transition: color .3s;
   }
   .merek {
     margin-left: auto;
-    font-size: 10px; letter-spacing: .3em; color: var(--faint);
+    font-size: 11px; letter-spacing: .52em; color: var(--emas);
+    text-shadow: 0 0 16px rgba(245, 166, 35, .5);
+    padding-top: .35rem;
   }
 
-  /* ---------- tombol bicara ---------- */
+  /* ---------- panggung orb ---------- */
 
-  /* Panggung menyusut begitu ada percakapan: saat belum ada apa-apa, tombol
-     memang satu-satunya yang perlu dilakukan, jadi ia boleh besar. Setelah
-     ada isi, ruangnya diserahkan ke isi. */
+  /* Saat belum ada percakapan, orb memang satu-satunya yang perlu dilakukan,
+     jadi ia mendapat dua pertiga layar. Begitu ada isi, ruangnya diserahkan. */
   .panggung {
-    display: flex; flex-direction: column; align-items: center;
-    padding: 3.2rem 0 2.6rem;
-    transition: padding .5s cubic-bezier(.4, 0, .2, 1);
-  }
-  .ada-isi .panggung { padding: 1.5rem 0 1.3rem; }
-
-  .tombol {
+    flex: 2;
     position: relative;
-    width: 132px; height: 132px;
-    /* --getar diisi dari level mikrofon yang sebenarnya, bukan animasi
-       berjadwal. Lihat pantau_suara() di bawah. */
-    --getar: 0;
-    border: 0; border-radius: 50%;
-    cursor: pointer;
-    background:
-      radial-gradient(120% 120% at 32% 26%, #2E2A20 0%, #1B1811 55%, #14120C 100%);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 233, 196, .09),
-      inset 0 -2px 6px rgba(0, 0, 0, .65),
-      0 12px 28px rgba(0, 0, 0, .55),
-      0 0 0 1px var(--rule);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    min-height: 0;
+  }
+  /* Tinggi dibiarkan mengikuti isi, bukan dipatok 210px. Dipatok berarti orb
+     (190px) + petunjuk melebihi kotaknya, dan teks petunjuknya menabrak jalur
+     sirkuit di bawahnya. */
+  .ada-isi .panggung {
+    flex: 0 0 auto;
+    justify-content: flex-start;
+    padding: .3rem 0 .4rem;
+  }
+
+  .orb {
+    position: relative;
+    width: 300px; height: 300px;
     display: grid; place-items: center;
-    transition: transform .18s cubic-bezier(.34, 1.4, .64, 1),
-                box-shadow .25s,
-                width .5s cubic-bezier(.4, 0, .2, 1),
-                height .5s cubic-bezier(.4, 0, .2, 1);
-    -webkit-tap-highlight-color: transparent;
+    transition: width .5s cubic-bezier(.4,0,.2,1), height .5s cubic-bezier(.4,0,.2,1);
   }
-  .ada-isi .tombol { width: 92px; height: 92px; }
-  .tombol:hover { transform: translateY(-2px); }
-  .tombol:active { transform: translateY(1px) scale(.985); }
-  .tombol:focus-visible {
-    outline: 2px solid var(--amber); outline-offset: 6px;
-  }
-  .tombol[disabled] { cursor: default; opacity: .45; }
+  .ada-isi .orb { width: 190px; height: 190px; }
 
-  /* Inti tombol: kapsul mikrofon. Saat mendengar, ukurannya mengikuti level
-     suara Anda yang sebenarnya — bukan denyut berjadwal. */
-  .inti {
-    width: 46px; height: 46px; border-radius: 50%;
-    background: radial-gradient(70% 70% at 38% 32%,
-                color-mix(in srgb, var(--aksen) 92%, white 8%),
-                var(--aksen) 60%,
-                color-mix(in srgb, var(--aksen) 70%, black) 100%);
-    box-shadow: 0 0 18px color-mix(in srgb, var(--aksen) 45%, transparent);
-    transition: background .3s, box-shadow .3s, transform .25s;
-  }
-  .ada-isi .inti { width: 34px; height: 34px; }
-  .dengar .inti {
-    transform: scale(calc(1 + var(--getar) * .55));
-    box-shadow: 0 0 calc(18px + var(--getar) * 34px)
-                color-mix(in srgb, var(--aksen) calc(45% + var(--getar) * 40%), transparent);
-    transition: transform .08s linear, box-shadow .08s linear;
-  }
-
-  /* Gelombang keluar saat mendengar — sinyal yang merambat. */
-  .gema {
-    position: absolute; inset: 0; border-radius: 50%;
-    border: 1px solid var(--amber);
-    opacity: 0;
+  /* Cincin emas: SVG, bukan 3D. Lebih tajam, jauh lebih murah, dan persis
+     seperti APEX yang juga menggambar cincinnya dengan SVG. */
+  .cincin {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    overflow: visible;
     pointer-events: none;
   }
-  .dengar .gema { animation: rambat 1.8s ease-out infinite; }
-  .dengar .gema:nth-of-type(2) { animation-delay: .6s; }
-  .dengar .gema:nth-of-type(3) { animation-delay: 1.2s; }
 
-  @keyframes rambat {
-    0%   { transform: scale(1);    opacity: .55; }
-    100% { transform: scale(1.85); opacity: 0; }
+  /* Kecepatan putaran diambil apa adanya dari apex-orb.css. */
+  .putar-pelan  { transform-origin: 140px 140px; animation: putarKanan 18s linear infinite; }
+  .putar-sedang { transform-origin: 140px 140px; animation: putarKiri  12s linear infinite; }
+  .putar-cepat  { transform-origin: 140px 140px; animation: putarKanan  7s linear infinite; }
+  .orbit-kanan  { transform-origin: 140px 140px; animation: putarKanan  5s linear infinite; }
+  .orbit-kiri   { transform-origin: 140px 140px; animation: putarKiri   3s linear infinite; }
+
+  @keyframes putarKanan { from { transform: rotate(0deg); }   to { transform: rotate(360deg); } }
+  @keyframes putarKiri  { from { transform: rotate(0deg); }   to { transform: rotate(-360deg); } }
+
+  @keyframes cincinNapas { 0%, 100% { opacity: .82; } 50% { opacity: 1; } }
+  .napas { animation: cincinNapas 3s ease-in-out infinite; }
+
+  /* Gelombang suara yang merambat keluar — selalu ada, mengencang saat
+     mendengar. Nilai r-nya mengikuti apex-orb.css. */
+  @keyframes gelombang {
+    0%   { r: 118; opacity: .18; stroke-width: .8; }
+    60%  { opacity: .06; }
+    100% { r: 190; opacity: 0;   stroke-width: .3; }
   }
+  @keyframes gelombangDengar {
+    0%   { r: 118; opacity: .62; stroke-width: 2; }
+    60%  { opacity: .22; }
+    100% { r: 235; opacity: 0;   stroke-width: .5; }
+  }
+  .gelombang { animation: gelombang 3.5s ease-out infinite; }
+  .gelombang:nth-of-type(2) { animation-delay: .9s; }
+  .gelombang:nth-of-type(3) { animation-delay: 1.8s; }
+  .gelombang:nth-of-type(4) { animation-delay: 2.7s; }
+  .dengar .gelombang { animation-name: gelombangDengar; animation-duration: 1.6s; }
+  .kerja  .gelombang { animation-duration: 2s; }
+  .dengar .napas { animation-duration: 1s; }
 
-  /* Denyut lambat saat mengerjakan — beda dari gema, ini bukan sinyal masuk. */
-  .kerja .inti { animation: napas 1.5s ease-in-out infinite; }
-  @keyframes napas {
-    0%, 100% { opacity: .55; }
-    50%      { opacity: 1; }
+  /* Tombol: lingkaran transparan setepat orb. Inti visualnya digambar canvas
+     three.js di belakangnya; ini murni sasaran klik + fokus keyboard. */
+  .tombol {
+    position: absolute; inset: 12%;
+    border: 0; border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    --getar: 0;
+    display: grid; place-items: center;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .2s cubic-bezier(.34, 1.4, .64, 1);
+  }
+  .tombol:hover { transform: scale(1.04); }
+  .tombol:active { transform: scale(.97); }
+  .tombol:focus-visible { outline: 2px solid var(--emas); outline-offset: 8px; }
+  .tombol[disabled] { cursor: default; }
+
+  /* Inti cadangan: dipakai kalau three.js/WebGL tidak jalan, atau saat
+     pengguna minta gerak dikurangi. Tanpa ini orb-nya jadi lubang kosong. */
+  .inti-css {
+    width: 44%; height: 44%; border-radius: 50%;
+    background: radial-gradient(60% 60% at 38% 32%,
+                #ffffff 0%, var(--bola) 22%, var(--cyan) 62%,
+                color-mix(in srgb, var(--cyan) 45%, black) 100%);
+    box-shadow: 0 0 34px color-mix(in srgb, var(--cyan) 55%, transparent),
+                0 0 90px color-mix(in srgb, var(--cyan) 28%, transparent);
+    opacity: 0;
+    transition: opacity .6s ease, transform .12s linear, box-shadow .12s linear;
+  }
+  /* Tampil hanya kalau lapisan 3D-nya tidak ada. */
+  .hemat .inti-css, .diam-gerak .inti-css { opacity: 1; }
+  .hemat .dengar .inti-css {
+    transform: scale(calc(1 + var(--getar) * .5));
+    box-shadow: 0 0 calc(34px + var(--getar) * 60px)
+                color-mix(in srgb, var(--cyan) 70%, transparent);
   }
 
   .petunjuk {
-    margin-top: 1.5rem;
-    font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
-    color: var(--dim);
+    margin-top: 1.1rem;
+    font-size: 10px; letter-spacing: .2em; text-transform: uppercase;
+    color: var(--redup);
     text-align: center;
+    position: relative; z-index: 3;
   }
   .petunjuk kbd {
     font-family: var(--mono); font-size: 10px;
-    color: var(--bone);
-    border: 1px solid var(--rule); border-radius: 3px;
-    padding: .15rem .4rem;
-    background: var(--raised);
+    color: var(--emas-muda);
+    border: 1px solid var(--garis); border-radius: 3px;
+    padding: .15rem .45rem;
+    background: rgba(0, 229, 255, .06);
   }
 
   /* ---------- jalur sinyal ---------- */
-  /* Bukan hiasan: tiga titik ini adalah alur nyata suara Anda. */
+  /* Tiga simpul yang dihubungkan jejak sirkuit, seperti reasoning-web APEX —
+     tapi isinya alur nyata: dengar → pahami → kerjakan. */
 
+  /* Jarak atas cukup lebar: petunjuk di atas pernah menabrak garis ini. */
   .jalur {
-    display: grid; grid-template-columns: 1fr 1fr 1fr;
-    border-top: 1px solid var(--rule);
-    border-bottom: 1px solid var(--rule);
+    flex: none;
+    position: relative;
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    max-width: 720px; width: 100%; margin: 0 auto;
+    padding: 1.5rem 0 .5rem;
   }
-  .simpul {
-    padding: .7rem .2rem;
-    text-align: center;
-    font-size: 9px; letter-spacing: .18em; text-transform: uppercase;
-    color: var(--faint);
-    border-right: 1px solid var(--rule);
-    transition: color .3s;
+  .jejak {
+    position: absolute; left: 16.6%; right: 16.6%; top: 28px;
+    height: 1px; background: var(--garis);
   }
-  .simpul:last-child { border-right: 0; }
-  .simpul.hidup {
-    color: var(--amber);
-    background: color-mix(in srgb, var(--amber) 7%, transparent);
-  }
-  /* Garis tipis merambat di bawah simpul yang sedang aktif — arah kerja
-     terlihat bergerak, bukan cuma menyala. */
-  .simpul { position: relative; overflow: hidden; }
-  .simpul.hidup::after {
+  .jejak::after {
     content: "";
-    position: absolute; left: 0; bottom: 0; height: 1px; width: 100%;
-    background: var(--amber);
-    animation: melintas 1.4s linear infinite;
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, var(--emas-tua), transparent);
+    opacity: 0;
+    transition: opacity .3s;
   }
-  @keyframes melintas {
-    from { transform: translateX(-100%); }
-    to   { transform: translateX(100%); }
+  .dengar .jejak::after, .kerja .jejak::after {
+    opacity: 1; animation: mengalir 1.8s linear infinite;
+  }
+  @keyframes mengalir {
+    from { transform: translateX(-60%); }
+    to   { transform: translateX(60%); }
+  }
+
+  .simpul {
+    position: relative;
+    text-align: center;
+    font-size: 9px; letter-spacing: .2em; text-transform: uppercase;
+    color: var(--samar);
+    transition: color .3s;
+    padding-top: 38px;
+  }
+  .simpul::before {
+    content: "";
+    position: absolute; top: 24px; left: 50%;
+    width: 9px; height: 9px; margin-left: -4.5px;
+    border-radius: 50%;
+    border: 1px solid var(--samar);
+    background: var(--hitam);
+    transition: border-color .3s, background .3s, box-shadow .3s;
+  }
+  .simpul.hidup { color: var(--emas-tua); }
+  .simpul.hidup::before {
+    border-color: var(--emas-tua);
+    background: var(--emas-tua);
+    box-shadow: 0 0 12px var(--emas-tua), 0 0 0 4px rgba(245, 166, 35, .14);
   }
 
   /* ---------- percakapan ---------- */
 
+  .isi {
+    max-width: 720px; width: 100%; margin: 0 auto;
+    display: flex; flex-direction: column;
+    min-height: 0; flex: 1;
+  }
+
   .aliran {
     flex: 1;
-    padding: 1.4rem 0 .8rem;
+    padding: .6rem 0;
     overflow-y: auto;
     min-height: 0;
   }
-  .aliran::-webkit-scrollbar { width: 8px; }
-  .aliran::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 4px; }
+  .aliran::-webkit-scrollbar { width: 7px; }
+  .aliran::-webkit-scrollbar-thumb { background: var(--garis); border-radius: 4px; }
   .aliran::-webkit-scrollbar-track { background: transparent; }
 
-  .giliran { margin-bottom: 1.15rem; }
+  .giliran { margin-bottom: 1rem; }
   .giliran:last-child { margin-bottom: 0; }
   .siapa {
-    font-size: 9px; letter-spacing: .2em; text-transform: uppercase;
-    color: var(--faint);
-    margin-bottom: .45rem;
+    font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--samar);
+    margin-bottom: .35rem;
   }
-  /* Ucapan manusia pakai serif; laporan mesin pakai mono. Sekilas pandang
-     sudah jelas siapa yang bicara. */
+  /* Ucapan manusia pakai serif, laporan mesin pakai mono — pembedaan ini
+     dipertahankan dari tampilan lama karena memang membantu. */
   .ucapan {
     font-family: var(--serif); font-size: 19px; line-height: 1.45;
-    color: var(--bone);
+    color: #ffffff;
   }
   .jawaban {
     font-family: var(--serif); font-size: 16px; line-height: 1.5;
-    color: color-mix(in srgb, var(--bone) 82%, var(--panel));
+    color: var(--tulang);
   }
-  .kosong { color: var(--faint); font-family: var(--serif); font-size: 16px; }
+  .kosong { color: var(--samar); font-family: var(--serif); font-size: 16px; }
 
-  /* Angka token yang mengalir selagi berpikir — sengaja dibuat kecil dan
-     redup: ini bukti kerja, bukan jawabannya. */
   .jawaban.mikir {
     font-family: var(--mono); font-size: 12px;
-    color: var(--faint);
-    letter-spacing: .06em;
+    color: var(--emas); letter-spacing: .06em;
   }
 
   .masuk { animation: naik .45s cubic-bezier(.2, .8, .2, 1) both; }
@@ -260,49 +364,63 @@
 
   /* ---------- detail ---------- */
 
-  details {
-    border-top: 1px solid var(--rule);
-    padding-top: .9rem;
-  }
+  details { flex: none; padding-bottom: .5rem; }
   summary {
     cursor: pointer; list-style: none;
-    font-size: 9px; letter-spacing: .2em; text-transform: uppercase;
-    color: var(--faint);
+    font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--samar);
     transition: color .2s;
   }
   summary::-webkit-details-marker { display: none; }
-  summary:hover { color: var(--dim); }
+  summary::before { content: "▸ "; }
+  details[open] summary::before { content: "▾ "; }
+  summary:hover { color: var(--redup); }
   #detail {
-    margin-top: .8rem;
-    background: var(--sunk);
-    border: 1px solid var(--rule); border-radius: 3px;
-    padding: .9rem 1rem;
-    font-size: 12px; color: var(--dim);
+    margin-top: .7rem;
+    background: rgba(0, 12, 20, .55);
+    border: 1px solid var(--garis); border-radius: 3px;
+    padding: .8rem .9rem;
+    font-size: 12px; color: var(--redup);
     white-space: pre-wrap; word-break: break-word;
-    max-height: 34vh; overflow-y: auto;
+    max-height: 26vh; overflow-y: auto;
   }
-  #detail:empty::after { content: "Belum ada."; color: var(--faint); }
-  #detail::-webkit-scrollbar { width: 8px; }
-  #detail::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 4px; }
+  #detail:empty::after { content: "Belum ada."; color: var(--samar); }
+  #detail::-webkit-scrollbar { width: 7px; }
+  #detail::-webkit-scrollbar-thumb { background: var(--garis); border-radius: 4px; }
 
-  /* ---------- kaki ---------- */
+  /* ---------- bilah bawah ---------- */
 
-  footer {
-    margin-top: 1.2rem; padding-top: 1rem;
-    border-top: 1px solid var(--rule);
+  .bilah {
+    flex: none;
+    display: flex; align-items: center; gap: 1rem;
+    max-width: 720px; width: 100%; margin: 0 auto;
+    padding: .55rem 0 .7rem;
+    border-top: 1px solid var(--garis);
     font-size: 9px; letter-spacing: .18em; text-transform: uppercase;
-    color: var(--faint);
-    display: flex; justify-content: space-between; gap: 1rem;
+    color: var(--samar);
   }
+  .eq { display: flex; align-items: center; gap: 3px; height: 24px; flex: none; }
+  .eq i {
+    display: block; width: 3px; height: 3px;
+    background: var(--emas);
+    border-radius: 1px;
+    transform-origin: center;
+    box-shadow: 0 0 6px rgba(245, 166, 35, .5);
+    transition: height .09s linear, opacity .09s linear;
+    opacity: .45;
+  }
+  #kaki {
+    flex: 1; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #jam { flex: none; color: var(--emas); font-variant-numeric: tabular-nums; }
 
   /* ---------- dialog izin ---------- */
-  /* Menutupi seluruh halaman: ini keputusan yang harus dibaca, bukan
-     pemberitahuan yang bisa dilewati sambil lalu. */
 
   #tirai {
     position: fixed; inset: 0;
-    background: rgba(10, 9, 6, .86);
-    backdrop-filter: blur(3px);
+    background: rgba(2, 6, 12, .88);
+    backdrop-filter: blur(4px);
     display: none; place-items: center;
     padding: 1.5rem;
     z-index: 50;
@@ -310,34 +428,33 @@
   #tirai.tampil { display: grid; }
 
   .kartu {
-    width: 100%; max-width: 460px;
-    background: var(--raised);
-    border: 1px solid var(--rust);
+    width: 100%; max-width: 470px;
+    background: linear-gradient(180deg, rgba(14, 26, 36, .96), rgba(6, 14, 22, .96));
+    border: 1px solid var(--emas);
     border-radius: 4px;
     padding: 1.5rem;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, .6);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .7),
+                0 0 40px rgba(245, 166, 35, .12);
     animation: naik .25s cubic-bezier(.2, .8, .2, 1) both;
   }
   .kartu h2 {
     margin: 0 0 1rem;
     font-size: 10px; font-weight: 700;
-    letter-spacing: .22em; text-transform: uppercase;
-    color: var(--rust);
+    letter-spacing: .24em; text-transform: uppercase;
+    color: var(--emas);
+    text-shadow: 0 0 14px rgba(245, 166, 35, .4);
   }
   .aksi {
-    background: var(--sunk);
-    border: 1px solid var(--rule); border-radius: 3px;
+    background: rgba(0, 8, 14, .75);
+    border: 1px solid var(--garis); border-radius: 3px;
     padding: .8rem .9rem;
     font-family: var(--mono); font-size: 12.5px;
-    color: var(--bone);
+    color: var(--tulang);
     word-break: break-all; white-space: pre-wrap;
     max-height: 30vh; overflow-y: auto;
   }
-  .dari {
-    margin-top: .9rem;
-    font-size: 11px; color: var(--dim);
-  }
-  .dari b { color: var(--bone); font-weight: 600; }
+  .dari { margin-top: .9rem; font-size: 11px; color: var(--redup); }
+  .dari b { color: var(--emas-muda); font-weight: 600; }
   .tombol-baris {
     display: grid; grid-template-columns: 1fr 1fr; gap: .7rem;
     margin-top: 1.4rem;
@@ -346,68 +463,143 @@
     padding: .8rem 1rem; border-radius: 3px; cursor: pointer;
     font-family: var(--mono); font-size: 11px; font-weight: 700;
     letter-spacing: .16em; text-transform: uppercase;
-    border: 1px solid var(--rule);
-    background: transparent; color: var(--dim);
+    border: 1px solid var(--garis);
+    background: transparent; color: var(--redup);
     transition: background .15s, color .15s, border-color .15s;
   }
-  .pilih:hover { color: var(--bone); border-color: var(--dim); }
-  .pilih.ya { border-color: var(--sage); color: var(--sage); }
-  .pilih.ya:hover { background: var(--sage); color: var(--panel); }
-  .pilih:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .pilih:hover { color: var(--tulang); border-color: var(--redup); }
+  .pilih.ya { border-color: var(--cyan); color: var(--cyan); }
+  .pilih.ya:hover { background: var(--cyan); color: var(--hitam); }
+  .pilih:focus-visible { outline: 2px solid var(--emas); outline-offset: 2px; }
   .sisa {
     margin-top: .9rem; text-align: center;
-    font-size: 10px; letter-spacing: .12em; color: var(--faint);
+    font-size: 10px; letter-spacing: .12em; color: var(--samar);
   }
 
-  @media (max-width: 520px) {
-    .panel { padding: 1.2rem 1.2rem 1.6rem; }
-    .tombol { width: 108px; height: 108px; }
+  /* ---------- layar sempit ---------- */
+
+  @media (max-width: 620px) {
+    .dunia { padding: .8rem .9rem 0; }
+    .hud { gap: .9rem; }
+    .hud-jam { font-size: 17px; }
+    .merek { letter-spacing: .3em; font-size: 10px; }
+    #inti { width: 320px; height: 320px; }
+    .ada-isi #inti { width: 220px; height: 220px; }
+    .orb { width: 220px; height: 220px; }
+    .ada-isi .orb { width: 150px; height: 150px; }
     .ucapan { font-size: 17px; }
-    footer { flex-direction: column; gap: .3rem; }
+    .eq i:nth-child(n+13) { display: none; }
   }
 
+  /* Gerak dikurangi: dua lapis WebGL tidak dinyalakan sama sekali (lihat
+     skripnya), dan seluruh animasi CSS dimatikan. Yang tersisa adalah versi
+     diam yang tetap terbaca. */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 </style>
 
-<div class="panel" id="akar">
-  <header>
-    <span class="lampu"></span>
-    <span id="keadaan">menghubungkan</span>
+<canvas id="latar"></canvas>
+
+<div class="dunia" id="akar">
+
+  <div class="hud">
+    <div class="hud-blok">
+      <div class="hud-jam" id="hudJam">--:--</div>
+      <div class="hud-tgl" id="hudTgl"></div>
+    </div>
+    <div class="hud-keadaan">
+      <span class="lampu"></span>
+      <span id="keadaan">menghubungkan</span>
+    </div>
     <span class="merek">JARVIS</span>
-  </header>
+  </div>
 
   <div class="panggung">
-    <button class="tombol" id="bicara" disabled aria-label="Mulai bicara">
-      <span class="gema"></span><span class="gema"></span><span class="gema"></span>
-      <span class="inti"></span>
-    </button>
+    <div class="orb">
+      <canvas id="inti"></canvas>
+      <svg class="cincin" viewBox="0 0 280 280" aria-hidden="true">
+        <defs>
+          <radialGradient id="kabut">
+            <stop offset="55%" stop-color="#00e5ff" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#00e5ff" stop-opacity=".13"/>
+          </radialGradient>
+        </defs>
+
+        <!-- kabut lembut di balik inti -->
+        <circle cx="140" cy="140" r="132" fill="url(#kabut)"/>
+
+        <!-- gelombang suara yang merambat keluar -->
+        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="#00e5ff" stroke-width="1"/>
+        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="#00e5ff" stroke-width="1"/>
+        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="#00e5ff" stroke-width="1"/>
+        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="#00e5ff" stroke-width="1"/>
+
+        <!-- cincin emas: tiga lapis, kecepatan berbeda -->
+        <g class="putar-pelan napas">
+          <circle cx="140" cy="140" r="126" fill="none" stroke="#f5a623"
+                  stroke-width="1" stroke-opacity=".55"
+                  stroke-dasharray="2 10"/>
+        </g>
+        <g class="putar-sedang napas">
+          <circle cx="140" cy="140" r="112" fill="none" stroke="#ffb733"
+                  stroke-width="1.4" stroke-opacity=".75"
+                  stroke-dasharray="54 14 8 14"/>
+        </g>
+        <g class="putar-cepat">
+          <circle cx="140" cy="140" r="99" fill="none" stroke="#ffe6ad"
+                  stroke-width=".9" stroke-opacity=".45"
+                  stroke-dasharray="1 7"/>
+        </g>
+
+        <!-- simpul yang mengorbit -->
+        <g class="orbit-kanan">
+          <circle cx="140" cy="28"  r="2.6" fill="#ffe6ad"/>
+          <circle cx="252" cy="140" r="1.8" fill="#f5a623" fill-opacity=".8"/>
+        </g>
+        <g class="orbit-kiri">
+          <circle cx="140" cy="41" r="1.6" fill="#00e5ff" fill-opacity=".9"/>
+        </g>
+
+        <!-- bingkai dalam -->
+        <circle cx="140" cy="140" r="86" fill="none" stroke="#f5a623"
+                stroke-width=".8" stroke-opacity=".28"/>
+      </svg>
+
+      <button class="tombol" id="bicara" disabled aria-label="Mulai bicara">
+        <span class="inti-css"></span>
+      </button>
+    </div>
+
     <div class="petunjuk" id="petunjuk">menunggu sambungan</div>
   </div>
 
   <div class="jalur">
+    <div class="jejak"></div>
     <div class="simpul" id="s1">dengar</div>
     <div class="simpul" id="s2">pahami</div>
     <div class="simpul" id="s3">kerjakan</div>
   </div>
 
-  <div class="aliran" id="aliran">
-    <div class="giliran">
-      <div class="siapa">belum ada</div>
-      <div class="kosong">Tekan tombol di atas, lalu bicara.</div>
+  <div class="isi">
+    <div class="aliran" id="aliran">
+      <div class="giliran sapaan">
+        <div class="siapa">belum ada</div>
+        <div class="kosong">Tekan orb di atas, lalu bicara.</div>
+      </div>
     </div>
+
+    <details>
+      <summary>Detail kerja</summary>
+      <div id="detail"></div>
+    </details>
   </div>
 
-  <details>
-    <summary>Detail kerja</summary>
-    <div id="detail"></div>
-  </details>
-
-  <footer>
+  <div class="bilah">
+    <div class="eq" id="eq" aria-hidden="true"></div>
     <span id="kaki">—</span>
     <span id="jam"></span>
-  </footer>
+  </div>
 </div>
 
 <div id="tirai">
@@ -424,6 +616,10 @@
   </div>
 </div>
 
+
+<!-- ============================================================ -->
+<!-- 1. Otak halaman. Ini yang WAJIB jalan.                       -->
+<!-- ============================================================ -->
 <script>
   const PORT   = '__PORT_WS__';
   const BAHASA = '__BAHASA__';
@@ -437,18 +633,37 @@
   const detailEl = document.getElementById('detail');
   const kakiEl   = document.getElementById('kaki');
   const jamEl    = document.getElementById('jam');
+  const hudJam   = document.getElementById('hudJam');
+  const hudTgl   = document.getElementById('hudTgl');
   const simpul   = [1, 2, 3].map(i => document.getElementById('s' + i));
 
-  const AKSEN = { diam: 'var(--sage)', dengar: 'var(--amber)',
-                  kerja: 'var(--amber)', gagal: 'var(--rust)',
-                  putus: 'var(--rust)' };
+  const DIAM_GERAK = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* Keadaan bersama yang dibaca dua lapis hiasan. Sengaja satu obyek polos:
+     lapisan WebGL boleh mati kapan saja tanpa ada yang perlu diberi tahu. */
+  window.J = {
+    level: 0,          // level mikrofon 0..1, dari suara sungguhan
+    keadaan: 'diam',   // diam | dengar | kerja | gagal | putus
+    bersuara: false,   // JARVIS sedang mengucapkan jawaban
+    frek: null,        // data frekuensi mikrofon untuk equalizer
+    frekPada: 0,       // kapan data itu diambil, untuk tahu masih segar
+  };
+
+  const AKSEN = { diam: 'var(--cyan)', dengar: 'var(--cyan)',
+                  kerja: 'var(--emas)', gagal: 'var(--merah)',
+                  putus: 'var(--merah)' };
 
   let mulaiKerja = null, jamTimer = null;
 
   function keadaan(nama, teks) {
-    akar.className = 'panel ' + nama;
+    // Kelas ditulis ulang, TAPI `ada-isi` dipertahankan. Versi lama memakai
+    // `akar.className = 'panel ' + nama` yang diam-diam menghapusnya, membuat
+    // orb membesar lagi setiap kali keadaan berubah walau percakapan sudah ada.
+    const adaIsi = akar.classList.contains('ada-isi');
+    akar.className = 'dunia ' + nama + (adaIsi ? ' ada-isi' : '');
     akar.style.setProperty('--aksen', AKSEN[nama] || AKSEN.diam);
     keadaanEl.textContent = teks || nama;
+    window.J.keadaan = nama;
 
     simpul[0].classList.toggle('hidup', nama === 'dengar');
     simpul[1].classList.toggle('hidup', nama === 'dengar');
@@ -469,15 +684,28 @@
     clearInterval(jamTimer); jamTimer = null;
   }
 
+  /* ---------- jam HUD ---------- */
+  /* Jam dinding di pojok kiri atas, terpisah dari penghitung lama kerja di
+     bilah bawah. Keduanya beda guna, jadi keduanya tetap ada. */
+  const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+                 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  function detakJam() {
+    const n = new Date();
+    hudJam.textContent = `${String(n.getHours()).padStart(2, '0')}:` +
+                         `${String(n.getMinutes()).padStart(2, '0')}`;
+    hudTgl.textContent = `${HARI[n.getDay()]} ${n.getDate()} ${BULAN[n.getMonth()]}`;
+  }
+  detakJam();
+  setInterval(detakJam, 10000);
+
   /* ---------- level mikrofon ---------- */
-  /* Tombolnya membesar mengikuti keras suara Anda yang sebenarnya. Ini yang
-     membedakan benda yang mendengarkan dari benda yang cuma berdenyut sendiri.
-     Kalau gagal — izin ditolak, perangkat sibuk — tombolnya tetap jalan,
-     hanya tanpa reaksi volume. */
+  /* Tenaga seluruh animasi halaman ini. Kalau gagal — izin ditolak, perangkat
+     sibuk — semuanya tetap jalan, hanya tanpa reaksi volume. */
   let konteksAudio = null, penganalisa = null, arusMic = null, pantauan = null;
 
   async function mulai_pantau() {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (DIAM_GERAK) return;
     try {
       if (!konteksAudio) {
         arusMic = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -488,8 +716,10 @@
         konteksAudio.createMediaStreamSource(arusMic).connect(penganalisa);
       }
       if (konteksAudio.state === 'suspended') await konteksAudio.resume();
+      if (pantauan) return;                  // sudah berjalan
 
       const data = new Uint8Array(penganalisa.frequencyBinCount);
+      const frek = new Uint8Array(penganalisa.frequencyBinCount);
       let halus = 0;
       const putar = () => {
         penganalisa.getByteTimeDomainData(data);
@@ -499,6 +729,12 @@
         const rms = Math.min(1, Math.sqrt(jumlah / data.length) * 6);
         halus += (rms - halus) * .35;          // redam supaya tidak gemetar
         bicaraEl.style.setProperty('--getar', halus.toFixed(3));
+        window.J.level = halus;
+
+        penganalisa.getByteFrequencyData(frek);
+        window.J.frek = frek;
+        window.J.frekPada = performance.now();
+
         pantauan = requestAnimationFrame(putar);
       };
       putar();
@@ -509,9 +745,62 @@
     if (pantauan) cancelAnimationFrame(pantauan);
     pantauan = null;
     bicaraEl.style.setProperty('--getar', 0);
+    window.J.level = 0;
+  }
+
+  /* ---------- equalizer bilah bawah ---------- */
+  /* 21 batang seperti APEX. Bedanya: saat mendengar, tingginya diambil dari
+     spektrum mikrofon yang sebenarnya. Saat diam, ia bergoyang pelan sendiri
+     supaya bilahnya tidak terlihat mati. */
+  const eqEl = document.getElementById('eq');
+  const BATANG = 21;
+  const batang = [];
+  for (let i = 0; i < BATANG; i++) {
+    const b = document.createElement('i');
+    eqEl.append(b);
+    batang.push(b);
+  }
+
+  function gambarEq(t) {
+    const segar = window.J.frek && (performance.now() - window.J.frekPada) < 250;
+    const tengahJauh = (i) => 1 - Math.abs(i - (BATANG - 1) / 2) / ((BATANG - 1) / 2);
+    for (let i = 0; i < BATANG; i++) {
+      let v;
+      if (segar) {
+        // Spektrum dipetakan ke batang; bagian rendah lebih rapat karena di
+        // situlah suara manusia berada.
+        const dari = Math.floor(Math.pow(i / BATANG, 1.7) * 90);
+        v = window.J.frek[dari] / 255;
+      } else {
+        v = (Math.sin(t / 380 + i * .5) * .5 + .5) * .18 + .05;
+      }
+      // Lebih tinggi di tengah, seperti equalizer APEX. Batas atasnya dijaga
+      // 22px supaya tidak pernah melampaui tinggi bilah (24px) dan membuat
+      // barisnya melompat-lompat.
+      const puncak = 3 + tengahJauh(i) * 6;
+      batang[i].style.height = Math.min(22, 3 + v * puncak * 2.1).toFixed(1) + 'px';
+      batang[i].style.opacity = (.35 + v * .65).toFixed(2);
+    }
+  }
+
+  if (!DIAM_GERAK) {
+    const detakEq = (t) => { gambarEq(t); requestAnimationFrame(detakEq); };
+    requestAnimationFrame(detakEq);
+  } else {
+    gambarEq(0);
+  }
+
+  /* Sapaan awal "belum ada" harus lenyap begitu ada isi sungguhan. Tanpa ini
+     ia ikut terbawa sebagai giliran biasa dan bertahan sampai empat giliran
+     mendorongnya keluar — pengguna melihat "Tekan orb di atas" di atas
+     percakapan yang sudah berjalan. */
+  function buangSapaan() {
+    const sapaan = aliran.querySelector('.sapaan');
+    if (sapaan) sapaan.remove();
   }
 
   function giliran(siapa, teks, kelas) {
+    buangSapaan();
     akar.classList.add('ada-isi');
     const kotak = document.createElement('div');
     kotak.className = 'giliran masuk';
@@ -547,6 +836,7 @@
     if (!teks) return;
     if (tumbuhAktif) tumbuhAktif.classList.remove('mikir');
     if (!tumbuhAktif) {
+      buangSapaan();
       akar.classList.add('ada-isi');
       const kotak = document.createElement('div');
       kotak.className = 'giliran masuk';
@@ -562,6 +852,25 @@
     }
     tumbuhAktif.textContent = teks;
     aliran.scrollTop = aliran.scrollHeight;
+  }
+
+  /* Jawaban selesai. Kalau ada giliran yang sedang tumbuh, isinya DIGANTI —
+     bukan ditambah giliran baru di bawahnya.
+
+     Versi lama menambah, dan hasilnya jawaban muncul dua kali: sekali sebagai
+     teks yang tumbuh, sekali lagi sebagai ringkasan. Ringkasan itu memang
+     diambil dari kalimat terakhir teks yang sama (lihat ambil_ringkasan di
+     agent.py), jadi yang kedua benar-benar pengulangan. Teks utuhnya tetap
+     ada — dikirim terpisah ke panel "Detail kerja". */
+  function selesaikan(teks) {
+    if (tumbuhAktif) {
+      tumbuhAktif.classList.remove('mikir');
+      tumbuhAktif.textContent = teks;
+      tumbuhAktif = null;
+      aliran.scrollTop = aliran.scrollHeight;
+      return;
+    }
+    giliran('jarvis', teks, 'jawaban');
   }
 
   /* ---------- dialog izin ---------- */
@@ -623,7 +932,15 @@
     if (audioAktif) { audioAktif.pause(); audioAktif = null; }
     const a = new Audio(dataUri);
     audioAktif = a;
+    // Selagi JARVIS bicara, orb-nya beriak — sama seperti keadaan "speaking"
+    // di APEX, tapi dipicu suara yang benar-benar sedang diputar.
+    window.J.bersuara = true;
+    const selesai = () => { if (audioAktif === a) window.J.bersuara = false; };
+    a.addEventListener('ended', selesai);
+    a.addEventListener('error', selesai);
+    a.addEventListener('pause', selesai);
     a.play().catch(() => {
+      window.J.bersuara = false;
       // Chrome menolak memutar sebelum ada interaksi pengguna di halaman.
       // Setelah tombol pernah diklik sekali, ini tidak terjadi lagi.
       giliran('jarvis', 'Klik halaman ini sekali supaya Chrome mengizinkan suara.',
@@ -667,7 +984,7 @@
       if (d.ucapan)  { tumbuhAktif = null; giliran('anda', d.ucapan, 'ucapan'); }
       if (d.berpikir !== undefined) berpikir(d.berpikir);
       if (d.tumbuh !== undefined) tumbuhkan(d.tumbuh);
-      if (d.jawaban) { tumbuhAktif = null; giliran('jarvis', d.jawaban, 'jawaban'); }
+      if (d.jawaban) selesaikan(d.jawaban);
       if (d.detail !== undefined) detailEl.textContent = d.detail;
       if (d.kaki)    kakiEl.textContent = d.kaki;
     };
@@ -703,5 +1020,450 @@
     if (siap) dengar(BAHASA);
   });
 
+  if (DIAM_GERAK) document.documentElement.classList.add('diam-gerak');
+
   sambung();
+</script>
+
+
+<!-- ============================================================ -->
+<!-- 2. Latar plasma. WebGL mentah, tanpa pustaka apa pun.        -->
+<!--    Diadaptasi dari ShaderBackground.jsx milik APEX-UI (MIT), -->
+<!--    yang sendiri berasal dari komponen MIT di 21st.dev.       -->
+<!-- ============================================================ -->
+<script>
+(function () {
+  const kanvas = document.getElementById('latar');
+
+  // `!window.J` ikut dijaga: kalau skrip otak di atas gagal (misalnya sintaks
+  // rusak saat disunting), lapisan ini harus ikut diam — bukan melempar error
+  // tiap bingkai karena membaca keadaan yang tidak pernah dibuat.
+  //
+  // Kanvasnya dibuang, bukan sekadar dibiarkan tak digambar: elemen kanvas
+  // yang menganggur tetap punya buffer di memori, dan meninggalkannya membuat
+  // "tidak ada lapisan WebGL" jadi tidak sepenuhnya benar.
+  if (!window.J || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    kanvas.remove();
+    return;
+  }
+  const gl = kanvas.getContext('webgl', { antialias: false, depth: false,
+                                          powerPreference: 'low-power' });
+  if (!gl) { kanvas.remove(); return; }
+
+  const VS = `
+    attribute vec4 aPos;
+    void main() { gl_Position = aPos; }
+  `;
+
+  const FS = `
+    precision mediump float;
+    uniform vec2  iResolution;
+    uniform float iFlow;
+    uniform float iVoice;
+    uniform float iGold;
+
+    const float overallSpeed    = 0.11;
+    const float gridSmoothWidth = 0.015;
+    const float minLineWidth    = 0.025;
+    const float maxLineWidth    = 0.32;
+    const float lineSpeed       = 1.0 * overallSpeed;
+    const float baseAmplitude   = 0.65;
+    const float lineFrequency   = 0.14;
+    const float warpSpeed       = 0.3 * overallSpeed;
+    const float warpFrequency   = 0.4;
+    const float warpAmplitude   = 1.6;
+    const float offsetFrequency = 0.45;
+    const float offsetSpeed     = 1.1 * overallSpeed;
+    const float minOffsetSpread = 0.7;
+    const float maxOffsetSpread = 2.4;
+    const float scale           = 5.0;
+    const int   linesPerGroup   = 10;
+
+    #define drawCircle(pos, radius, coord) smoothstep(radius + gridSmoothWidth, radius, length(coord - (pos)))
+    #define drawSmoothLine(pos, halfWidth, t) smoothstep(halfWidth, 0.0, abs(pos - (t)))
+    #define drawCrispLine(pos, halfWidth, t) smoothstep(halfWidth + gridSmoothWidth, halfWidth, abs(pos - (t)))
+
+    float random(float t) {
+      return (cos(t) + cos(t * 1.3 + 1.3) + cos(t * 1.4 + 1.4)) / 3.0;
+    }
+
+    float getPlasmaY(float x, float horizontalFade, float offset, float amp) {
+      return random(x * lineFrequency + iFlow * lineSpeed) * horizontalFade * amp + offset;
+    }
+
+    void main() {
+      vec2 fragCoord = gl_FragCoord.xy;
+      vec2 uv = fragCoord.xy / iResolution.xy;
+
+      float voiceBoost = iVoice;
+      vec4 lineColorBase = mix(vec4(0.06, 0.45, 0.55, 1.0), vec4(0.62, 0.40, 0.06, 1.0), iGold);
+      vec4 lineColorCool = mix(vec4(0.03, 0.28, 0.38, 1.0), vec4(0.42, 0.27, 0.04, 1.0), iGold);
+      float lineAmplitude   = baseAmplitude * (1.0 + voiceBoost * 2.8);
+      float brightnessBoost = 1.0 + voiceBoost * 2.2;
+
+      vec2 space = (fragCoord - iResolution.xy / 2.0) / iResolution.x * 2.0 * scale;
+
+      float horizontalFade = 1.0 - (cos(uv.x * 6.28) * 0.5 + 0.5);
+      float verticalFade   = 1.0 - (cos(uv.y * 6.28) * 0.5 + 0.5);
+
+      space.y += random(space.x * warpFrequency + iFlow * warpSpeed) * warpAmplitude * (0.5 + horizontalFade);
+      space.x += random(space.y * warpFrequency + iFlow * warpSpeed + 2.0) * warpAmplitude * horizontalFade;
+
+      vec2  centerUv   = uv - vec2(0.5, 0.48);
+      float centerDist = length(centerUv * vec2(1.0, iResolution.x / iResolution.y));
+      float edgeGlow   = smoothstep(0.15, 0.55, centerDist);
+      float bottomGlow = smoothstep(0.65, 0.0, uv.y) * 0.35;
+
+      vec4 bgCenter = vec4(0.001, 0.002, 0.003, 1.0);
+      vec4 bgEdge   = mix(vec4(0.001, 0.006, 0.010, 1.0), vec4(0.009, 0.005, 0.001, 1.0), iGold);
+      vec4 fragColor = mix(bgCenter, bgEdge, edgeGlow * 0.45 + bottomGlow * 0.6);
+      fragColor *= verticalFade * 0.92 + 0.08;
+      fragColor.a = 1.0;
+
+      vec4 lines = vec4(0.0);
+      for (int l = 0; l < linesPerGroup; l++) {
+        float normalizedIdx = float(l) / float(linesPerGroup);
+        float offsetTime    = iFlow * offsetSpeed;
+        float offsetPos     = float(l) + space.x * offsetFrequency;
+        float rand      = random(offsetPos + offsetTime) * 0.5 + 0.5;
+        float halfWidth = mix(minLineWidth, maxLineWidth, rand * horizontalFade) / 2.0;
+        float offset    = random(offsetPos + offsetTime * (1.0 + normalizedIdx)) * mix(minOffsetSpread, maxOffsetSpread, horizontalFade);
+        float linePos   = getPlasmaY(space.x, horizontalFade, offset, lineAmplitude);
+        float line = drawSmoothLine(linePos, halfWidth, space.y) / 2.0
+                   + drawCrispLine(linePos, halfWidth * 0.15, space.y);
+
+        float circleX   = mod(float(l) + iFlow * lineSpeed, 25.0) - 12.0;
+        vec2  circlePos = vec2(circleX, getPlasmaY(circleX, horizontalFade, offset, lineAmplitude));
+        line += drawCircle(circlePos, 0.01, space) * 4.0;
+
+        float depthTint = uv.y * 0.4 + normalizedIdx * 0.3;
+        lines += line * mix(lineColorCool, lineColorBase, depthTint) * rand;
+      }
+
+      float glossRing = smoothstep(0.38, 0.42, centerDist) * smoothstep(0.58, 0.42, centerDist);
+      fragColor += mix(vec4(0.06, 0.42, 0.55, 0.0), vec4(0.62, 0.40, 0.06, 0.0), iGold) * glossRing * 0.03;
+
+      fragColor += lines * brightnessBoost;
+      gl_FragColor = fragColor;
+    }
+  `;
+
+  function susun(jenis, sumber) {
+    const s = gl.createShader(jenis);
+    gl.shaderSource(s, sumber);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.warn('shader latar gagal:', gl.getShaderInfoLog(s));
+      gl.deleteShader(s);
+      return null;
+    }
+    return s;
+  }
+
+  const vs = susun(gl.VERTEX_SHADER, VS);
+  const fs = susun(gl.FRAGMENT_SHADER, FS);
+  if (!vs || !fs) { kanvas.remove(); return; }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.warn('program latar gagal:', gl.getProgramInfoLog(prog));
+    kanvas.remove();
+    return;
+  }
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER,
+                new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+
+  const aPos    = gl.getAttribLocation(prog, 'aPos');
+  const uRes    = gl.getUniformLocation(prog, 'iResolution');
+  const uFlow   = gl.getUniformLocation(prog, 'iFlow');
+  const uVoice  = gl.getUniformLocation(prog, 'iVoice');
+  const uGold   = gl.getUniformLocation(prog, 'iGold');
+
+  // Setengah resolusi: shader ini isinya gradasi lembut, jadi separuh piksel
+  // hampir tidak terlihat bedanya tapi memangkas kerja jadi seperempat. Di
+  // mesin tanpa GPU itulah bedanya antara mulus dan tersendat.
+  const SKALA = 0.5;
+  function ukur() {
+    kanvas.width  = Math.max(1, Math.round(window.innerWidth  * SKALA));
+    kanvas.height = Math.max(1, Math.round(window.innerHeight * SKALA));
+    gl.viewport(0, 0, kanvas.width, kanvas.height);
+  }
+  window.addEventListener('resize', ukur);
+  ukur();
+
+  let alir = 0, lalu = performance.now();
+  let suara = 0, emas = 0;
+
+  window.__latarGambar = function (kini) {
+    const dt = Math.min((kini - lalu) / 1000, 0.05);
+    lalu = kini;
+
+    // Sasarannya level mikrofon sungguhan, bukan sekadar "sedang bicara".
+    // Saat JARVIS menjawab, dinaikkan sedikit supaya latarnya ikut hidup.
+    const sasaran = Math.min(1, window.J.level * 1.15 + (window.J.bersuara ? .45 : 0));
+    suara += (sasaran - suara) * Math.min(dt * (sasaran > suara ? 8 : 2.4), 1);
+
+    // Biru saat siap/mendengar, emas saat mengerjakan — arti yang sama
+    // dengan lampu keadaan, dibawa ke seluruh layar.
+    const emasSasaran = (window.J.keadaan === 'kerja') ? 1 : 0;
+    emas += (emasSasaran - emas) * Math.min(dt * 2.2, 1);
+
+    alir += dt * (1 + suara * 2.4);
+
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(prog);
+    gl.uniform2f(uRes, kanvas.width, kanvas.height);
+    gl.uniform1f(uFlow, alir);
+    gl.uniform1f(uVoice, suara);
+    gl.uniform1f(uGold, emas);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(aPos);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+
+  window.__latarMati = function () {
+    window.__latarGambar = null;
+    window.removeEventListener('resize', ukur);
+    kanvas.remove();
+  };
+
+  kanvas.classList.add('nyala');
+})();
+</script>
+
+
+<!-- ============================================================ -->
+<!-- 3. Inti partikel. three.js, dilayani dari folder vendor.     -->
+<!--    Kalau import ini gagal, dua blok di atas tidak terganggu. -->
+<!-- ============================================================ -->
+<script type="module">
+  const DIAM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const kanvas = document.getElementById('inti');
+
+  let THREE = null;
+  // Sama seperti lapisan latar: tanpa `window.J` tidak ada yang bisa
+  // digerakkan, jadi jangan dimuat sama sekali.
+  if (!DIAM && window.J) {
+    try {
+      // Alamat mutlak, bukan './vendor/...': halaman ini juga dilayani untuk
+      // alamat salah ketik, dan alamat relatif akan meleset dari sana.
+      THREE = await import('/vendor/three.module.min.js');
+    } catch (e) {
+      console.warn('three.js tidak bisa dimuat, inti partikel dilewati:', e);
+    }
+  }
+  if (!THREE) { kanvas.remove(); document.documentElement.classList.add('hemat'); }
+
+  if (THREE) {
+    // Nilai-nilai ini diambil dari ApexCore3D.jsx supaya bentuknya sama.
+    const CYAN = 0x00e5ff;
+    const N    = 1200;
+
+    let mesin;
+    try {
+      mesin = new THREE.WebGLRenderer({
+        canvas: kanvas, antialias: false, alpha: true,
+        powerPreference: 'low-power',
+      });
+    } catch (e) {
+      console.warn('WebGL untuk inti tidak tersedia:', e);
+      kanvas.remove();
+      document.documentElement.classList.add('hemat');
+    }
+
+    if (mesin) {
+      // Dikunci ke 1: di layar HiDPI, devicePixelRatio 2 berarti empat kali
+      // piksel untuk perbedaan yang nyaris tak terlihat pada titik-titik kabur.
+      mesin.setPixelRatio(1);
+      mesin.setClearColor(0x000000, 0);
+
+      const adegan = new THREE.Scene();
+      const kamera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+      kamera.position.z = 4.2;
+
+      // Sprite bulat berpendar. Perpaduan aditif dari 1200 sprite seperti ini
+      // menghasilkan pendar yang sama dengan pass bloom, tanpa perlu rantai
+      // post-processing (yang butuh enam berkas addon lagi).
+      function buatSprite() {
+        const c = document.createElement('canvas');
+        c.width = c.height = 64;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        g.addColorStop(0,    'rgba(255,255,255,1)');
+        g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+        g.addColorStop(1,    'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(c);
+      }
+
+      // Setiap partikel: arah tetap di bola, radius sendiri, fase dan laju
+      // sendiri. Yang bergerak adalah radiusnya — itulah "bola mendidih".
+      const arah  = new Float32Array(N * 3);
+      const jari  = new Float32Array(N);
+      const fase  = new Float32Array(N);
+      const laju  = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi   = Math.acos(2 * Math.random() - 1);
+        arah[i * 3]     = Math.sin(phi) * Math.cos(theta);
+        arah[i * 3 + 1] = Math.sin(phi) * Math.sin(theta);
+        arah[i * 3 + 2] = Math.cos(phi);
+        jari[i] = 0.16 + Math.pow(Math.random(), 0.6) * 0.84;
+        fase[i] = Math.random() * Math.PI * 2;
+        laju[i] = 0.7 + Math.random() * 1.7;
+      }
+
+      const posisi = new Float32Array(N * 3);
+      for (let i = 0; i < N * 3; i++) posisi[i] = arah[i] * 0.85;
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(posisi, 3));
+
+      const bahan = new THREE.PointsMaterial({
+        size: 0.026,
+        map: buatSprite(),
+        color: CYAN,
+        transparent: true,
+        opacity: 0.95,
+        sizeAttenuation: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+
+      const titik = new THREE.Points(geo, bahan);
+      adegan.add(titik);
+
+      function ukur() {
+        const s = kanvas.clientWidth || 300;
+        if (s < 1) return;
+        mesin.setSize(s, s, false);
+        kamera.aspect = 1;
+        kamera.updateProjectionMatrix();
+      }
+      // ResizeObserver, bukan event `resize` jendela: ukuran orb juga berubah
+      // saat percakapan pertama muncul (transisi CSS) dan saat media query
+      // layar sempit menyala. Mengamati elemennya langsung menangkap ketiganya
+      // tanpa perlu menebak kapan harus mengukur ulang.
+      const pengamat = new ResizeObserver(ukur);
+      pengamat.observe(kanvas);
+      ukur();
+
+      let Rt = 0.85;                 // radius bola, dihaluskan
+      let t  = 0, lalu = performance.now();
+
+      window.__intiGambar = function (kini) {
+        const dt = Math.min((kini - lalu) / 1000, 0.05);
+        lalu = kini;
+        t += dt;
+
+        const k = window.J.keadaan;
+        const lv = window.J.level;
+
+        // Bola mengembang saat mendengar — sebesar suara yang masuk.
+        let sasaran = 0.85;
+        if (k === 'dengar')      sasaran = 1.0 + lv * 0.55;
+        else if (k === 'kerja')  sasaran = 0.95 + Math.sin(t * 3.4) * 0.07;
+        else if (k === 'gagal' || k === 'putus') sasaran = 0.62;
+        if (window.J.bersuara)   sasaran = Math.max(sasaran, 1.05);
+        Rt += (sasaran - Rt) * Math.min(dt * 4, 1);
+
+        const didih  = 0.03 + lv * 0.05;
+        const riak   = window.J.bersuara ? 0.10 : 0.022;
+        const pos    = geo.attributes.position.array;
+
+        for (let i = 0; i < N; i++) {
+          let r = jari[i] * Rt + Math.sin(t * laju[i] + fase[i]) * didih;
+          r += window.J.bersuara
+             ? Math.sin(jari[i] * 5.5 - t * 5.0) * riak
+             : Math.sin(jari[i] * 3.0 - t * 1.7) * riak;
+
+          const j = i * 3;
+          // Dilonggarkan menuju sasaran, bukan dilompatkan — perjalanannya
+          // jadi terlihat. 0.38 diambil dari APEX: nilai yang lebih kecil
+          // justru menyaring habis didihnya sampai bola terlihat membeku.
+          pos[j]     += (arah[j]     * r - pos[j])     * 0.38;
+          pos[j + 1] += (arah[j + 1] * r - pos[j + 1]) * 0.38;
+          pos[j + 2] += (arah[j + 2] * r - pos[j + 2]) * 0.38;
+        }
+        geo.attributes.position.needsUpdate = true;
+
+        bahan.size    = (k === 'diam') ? 0.026 : 0.018;
+        bahan.opacity = (k === 'gagal' || k === 'putus') ? 0.5 : 0.95;
+
+        titik.rotation.y += dt * 0.16;
+        titik.rotation.x  = Math.sin(t * 0.21) * 0.16;
+
+        mesin.render(adegan, kamera);
+      };
+
+      window.__intiMati = function () {
+        window.__intiGambar = null;
+        pengamat.disconnect();
+        mesin.dispose();
+        geo.dispose();
+        bahan.map.dispose();
+        bahan.dispose();
+        kanvas.remove();
+      };
+
+      kanvas.classList.add('nyala');
+    }
+  }
+
+  /* ---------- satu detak untuk semua lapisan ---------- */
+  /* Satu requestAnimationFrame menggerakkan latar dan inti sekaligus. Dua
+     loop terpisah berarti dua kali biaya penjadwalan tanpa manfaat.
+
+     Dua penjaga di sini yang membuat ini aman dipakai di mesin lemah:
+       - berhenti total saat tab tidak terlihat (Chrome sering diminimize);
+       - kalau lajunya jatuh di bawah 24 fps selama 3 detik, kedua lapisan
+         dimatikan permanen dan halaman turun ke versi CSS. Lebih baik polos
+         tapi lancar daripada cantik tapi tersendat — ini alat kerja. */
+  let bingkai = 0, mulaiUkur = performance.now();
+  let jendelaBagus = 0, sudahNilai = false;
+
+  function detak(kini) {
+    // Kalau kedua lapisan sudah tidak ada, tidak ada lagi yang perlu digambar
+    // — hentikan loop-nya, jangan biarkan berputar kosong selamanya.
+    if (!window.__latarGambar && !window.__intiGambar) return;
+
+    requestAnimationFrame(detak);
+
+    // Tab tersembunyi: jangan menggambar, dan jangan hitung waktunya sebagai
+    // "lambat" — Chrome memang menahan rAF di tab yang tidak terlihat.
+    if (document.hidden) { mulaiUkur = kini; bingkai = 0; return; }
+
+    if (window.__latarGambar) window.__latarGambar(kini);
+    if (window.__intiGambar)  window.__intiGambar(kini);
+
+    if (sudahNilai) return;
+    bingkai++;
+    const lewat = kini - mulaiUkur;
+    if (lewat < 3000) return;
+
+    const fps = bingkai / (lewat / 1000);
+    if (fps < 24) {
+      sudahNilai = true;
+      console.warn(`JARVIS: ${fps.toFixed(1)} fps — hiasan dimatikan.`);
+      if (window.__latarMati) window.__latarMati();
+      if (window.__intiMati)  window.__intiMati();
+      document.documentElement.classList.add('hemat');
+      return;
+    }
+    // Dua jendela berturut-turut yang cukup cepat sudah jadi bukti; setelah
+    // itu berhenti menilai supaya tidak ada beban tambahan selamanya.
+    if (++jendelaBagus >= 2) { sudahNilai = true; return; }
+    mulaiUkur = kini;
+    bingkai = 0;
+  }
+  requestAnimationFrame(detak);
 </script>

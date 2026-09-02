@@ -25,9 +25,48 @@ from jarvis.permissions import Keputusan, jelaskan, periksa
 
 HALAMAN = Path(__file__).parent / "ear_page.html"
 
+# Berkas pendamping halaman. Daftarnya sengaja tetap dan tertutup, bukan
+# "layani apa pun di folder vendor": server ini menyala selama JARVIS hidup,
+# dan pemetaan alamat→berkas yang longgar berarti `..` di alamat bisa membaca
+# berkas mana pun di komputer. Dengan daftar tetap, nama yang tidak terdaftar
+# tidak pernah menyentuh cakram.
+#
+# three.js dilayani dari sini, bukan dari CDN, supaya halaman tetap utuh saat
+# internet putus. (Pengenalan suara dan TTS memang butuh internet — tapi itu
+# membuat fiturnya mati, bukan tampilannya hancur.)
+_VENDOR = Path(__file__).parent / "vendor"
+BERKAS_PENDAMPING = {
+    "/vendor/three.module.min.js": (_VENDOR / "three.module.min.js",
+                                    "text/javascript; charset=utf-8"),
+    "/vendor/three.core.min.js":   (_VENDOR / "three.core.min.js",
+                                    "text/javascript; charset=utf-8"),
+}
+
 # Berapa lama menunggu pengguna mengklik sebelum dianggap menolak. Diam
 # berarti tidak: pengguna yang meninggalkan meja tidak boleh berarti izin.
 BATAS_IZIN = 60.0
+
+# Nomor galat yang berarti "port itu sudah ada yang punya".
+#
+# Windows memberi nomor berbeda untuk dua port yang dipakai JARVIS: port
+# WebSocket memberi 10048 (WSAEADDRINUSE), sementara port halaman memberi 13
+# (WSAEACCES) karena HTTPServer menyalakan SO_REUSEADDR. Dulu hanya 10048 yang
+# dikenali, jadi bentrok di port halaman — justru kasus yang paling sering,
+# dua JARVIS menyala berbarengan — tetap muncul sebagai traceback.
+_GALAT_BENTROK = {13, 48, 98, 10013, 10048}
+
+
+class PortTerpakai(OSError):
+    """Port yang dibutuhkan JARVIS sedang dipakai proses lain.
+
+    Membawa nomor port dan kegunaannya supaya pesan ke pengguna bisa menyebut
+    port yang benar-benar bermasalah, bukan menebak.
+    """
+
+    def __init__(self, port: int, guna: str):
+        super().__init__(f"Port {port} ({guna}) sedang dipakai proses lain.")
+        self.port = port
+        self.guna = guna
 
 # Diucapkan saat meminta izin. Sengaja pendek — ini interupsi, bukan laporan.
 _UCAPAN = {
@@ -86,6 +125,13 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(isi)
 
     def do_GET(self):
+        pendamping = BERKAS_PENDAMPING.get(self.path.split("?", 1)[0])
+        if pendamping is not None:
+            self._kirim_berkas(*pendamping)
+            return
+
+        # Alamat lain tetap mengembalikan halaman, seperti sebelumnya: salah
+        # ketik dan /favicon.ico lebih baik memperlihatkan JARVIS daripada 404.
         isi = (
             HALAMAN.read_text(encoding="utf-8")
             .replace("__PORT_WS__", str(self.port_ws))
@@ -93,9 +139,26 @@ class _Handler(BaseHTTPRequestHandler):
             .replace("__TOMBOL__", self.tombol)
             .encode("utf-8")
         )
+        self._balas(isi, "text/html; charset=utf-8")
+
+    def _kirim_berkas(self, jalur: Path, jenis: str) -> None:
+        try:
+            isi = jalur.read_bytes()
+        except OSError:
+            # Berkas vendor hilang: beri tahu apa adanya. Halaman akan jalan
+            # tanpa inti partikel — bukan layar kosong tanpa keterangan.
+            self.send_error(404, "Berkas pendamping tidak ada")
+            return
+        # Berkasnya tidak pernah berubah (versinya dikunci), jadi biarkan
+        # Chrome menyimpannya — tanpa ini 740 KB dibaca ulang tiap muat ulang.
+        self._balas(isi, jenis, {"Cache-Control": "public, max-age=604800"})
+
+    def _balas(self, isi: bytes, jenis: str, tambahan: dict | None = None) -> None:
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", jenis)
         self.send_header("Content-Length", str(len(isi)))
+        for kunci, nilai in (tambahan or {}).items():
+            self.send_header(kunci, nilai)
         self.end_headers()
         self.wfile.write(isi)
 
@@ -127,16 +190,33 @@ class Telinga:
         return f"http://localhost:{self.port + 1}/"
 
     async def mulai(self) -> None:
-        self._server = await serve(self._tangani, "127.0.0.1", self.port)
+        try:
+            self._server = await serve(self._tangani, "127.0.0.1", self.port)
+        except OSError as e:
+            if getattr(e, "errno", None) in _GALAT_BENTROK:
+                raise PortTerpakai(self.port, "WebSocket") from e
+            raise
+
         # Berulir: HTTPServer biasa hanya melayani satu koneksi pada satu
         # waktu, dan Chrome menahan koneksinya tetap terbuka — permintaan
         # berikutnya jadi terkunci sampai tab ditutup.
-        self._http = ThreadingHTTPServer(
-            ("127.0.0.1", self.port + 1),
-            partial(_Handler, port_ws=self.port, bahasa=self.bahasa,
-                    tombol=self.tombol, telinga=self,
-                    loop=asyncio.get_running_loop()),
-        )
+        try:
+            self._http = ThreadingHTTPServer(
+                ("127.0.0.1", self.port + 1),
+                partial(_Handler, port_ws=self.port, bahasa=self.bahasa,
+                        tombol=self.tombol, telinga=self,
+                        loop=asyncio.get_running_loop()),
+            )
+        except OSError as e:
+            # Bagian pertama sudah menyala; kalau ditinggal hidup, percobaan
+            # berikutnya akan bentrok dengan sisa percobaan ini sendiri.
+            self._server.close()
+            await self._server.wait_closed()
+            self._server = None
+            if getattr(e, "errno", None) in _GALAT_BENTROK:
+                raise PortTerpakai(self.port + 1, "halaman") from e
+            raise
+
         threading.Thread(target=self._http.serve_forever, daemon=True).start()
 
     async def _tangani(self, ws):
