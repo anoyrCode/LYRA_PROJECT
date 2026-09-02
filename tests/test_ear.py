@@ -89,13 +89,15 @@ async def test_sisa_teks_lama_dibuang():
 
 
 async def test_halaman_telinga_dilayani():
-    t = Telinga(port=PORT + 5, bahasa="id-ID")
+    t = Telinga(port=PORT + 5, bahasa="id-ID", tombol="Ctrl+Alt+Spasi")
     await t.mulai()
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT + 6}/", timeout=3) as r:
             isi = r.read().decode("utf-8")
         assert "Telinga JARVIS" in isi
-        assert str(PORT + 5) in isi        # port WebSocket disisipkan
+        assert str(PORT + 5) in isi              # port WebSocket disisipkan
         assert "id-ID" in isi
+        assert "Ctrl+Alt+Spasi" in isi           # tombol disisipkan
+        assert "__" not in isi                   # tidak ada placeholder tersisa
     finally:
         await t.tutup()

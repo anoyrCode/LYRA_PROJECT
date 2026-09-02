@@ -27,9 +27,10 @@ HALAMAN = Path(__file__).parent / "ear_page.html"
 class _Handler(BaseHTTPRequestHandler):
     """Melayani halaman telinga, dengan port dan bahasa disisipkan."""
 
-    def __init__(self, *a, port_ws: int, bahasa: str, **kw):
+    def __init__(self, *a, port_ws: int, bahasa: str, tombol: str, **kw):
         self.port_ws = port_ws
         self.bahasa = bahasa
+        self.tombol = tombol
         super().__init__(*a, **kw)
 
     def do_GET(self):
@@ -37,6 +38,7 @@ class _Handler(BaseHTTPRequestHandler):
             HALAMAN.read_text(encoding="utf-8")
             .replace("__PORT_WS__", str(self.port_ws))
             .replace("__BAHASA__", self.bahasa)
+            .replace("__TOMBOL__", self.tombol)
             .encode("utf-8")
         )
         self.send_response(200)
@@ -50,9 +52,10 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class Telinga:
-    def __init__(self, port: int, bahasa: str):
+    def __init__(self, port: int, bahasa: str, tombol: str = "hotkey"):
         self.port = port
         self.bahasa = bahasa
+        self.tombol = tombol
         self._klien = None
         self._server = None
         self._http: HTTPServer | None = None
@@ -70,7 +73,8 @@ class Telinga:
         self._server = await serve(self._tangani, "127.0.0.1", self.port)
         self._http = HTTPServer(
             ("127.0.0.1", self.port + 1),
-            partial(_Handler, port_ws=self.port, bahasa=self.bahasa),
+            partial(_Handler, port_ws=self.port, bahasa=self.bahasa,
+                    tombol=self.tombol),
         )
         threading.Thread(target=self._http.serve_forever, daemon=True).start()
 

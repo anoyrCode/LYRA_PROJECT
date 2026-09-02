@@ -57,44 +57,49 @@ async def satu_putaran(otak, telinga, jendela, konfig, ucap) -> None:
     menunggu hotkey berikutnya.
     """
     try:
-        jendela.set_status("mendengar…")
+        jendela.set_status("mendengar", "dengar")
         teks = await telinga.dengar()
     except ConnectionError:
-        pesan = "Telinga tidak terhubung. Buka halaman JARVIS di Chrome."
-        jendela.set_status(pesan)
-        await ucap(pesan, konfig.suara)
+        jendela.set_status("telinga putus", "gagal")
+        jendela.set_detail(
+            "Tab telinga tidak terhubung.\n\n"
+            "Buka halaman JARVIS di Chrome dan izinkan mikrofon.\n"
+            "Biarkan tabnya terbuka selama JARVIS dipakai."
+        )
+        await ucap("Telinga tidak terhubung. Buka halaman JARVIS di Chrome.",
+                   konfig.suara)
         _catat("GAGAL: telinga tidak terhubung")
         return
     except TimeoutError:
-        jendela.set_status("tidak terdengar")
+        jendela.set_status("tidak terdengar", "diam")
         await ucap("Tidak terdengar.", konfig.suara)
         return
 
     if not teks.strip():
-        jendela.set_status("tidak terdengar")
+        jendela.set_status("tidak terdengar", "diam")
         await ucap("Tidak terdengar.", konfig.suara)
         return
 
     jendela.set_dengar(teks)
-    jendela.set_status("mengerjakan…")
+    jendela.set_status("mengerjakan", "kerja")
     _catat(f"DENGAR: {teks}")
 
     try:
         hasil = await otak.jalankan(teks)
     except asyncio.TimeoutError:
-        jendela.set_status("terlalu lama")
+        jendela.set_status("terlalu lama", "gagal")
         await ucap("Perintahnya terlalu lama, saya hentikan.", konfig.suara)
         _catat("GAGAL: batas waktu habis")
         return
     except Exception as e:
-        jendela.set_status("gagal")
+        jendela.set_status("gagal", "gagal")
         jendela.set_detail(repr(e))
         await ucap("Ada yang gagal, detailnya di layar.", konfig.suara)
         _catat(f"GAGAL: {e!r}")
         return
 
-    jendela.set_detail(hasil.detail)
-    jendela.set_status("siap")
+    jendela.set_detail(hasil.detail or hasil.ringkasan)
+    jendela.set_status("siap", "diam")
     _catat(f"HASIL: {hasil.ringkasan}")
     await ucap(hasil.ringkasan, konfig.suara)
 
@@ -107,22 +112,26 @@ async def jalankan() -> None:
 
     konfig = muat(BERKAS_KONFIG)
     jendela = ui.Jendela()
-    telinga = Telinga(konfig.port, konfig.bahasa)
+    telinga = Telinga(konfig.port, konfig.bahasa,
+                      tombol=sebut_hotkey(konfig.kombinasi))
     await telinga.mulai()
 
     otak = Otak(konfig)
     await otak.nyalakan()
 
     tombol = sebut_hotkey(konfig.kombinasi)
-    jendela.set_status(f"siap — tekan {tombol} lalu bicara")
+    jendela.set_status("siap", "diam")
     jendela.set_detail(
         f"Tekan {tombol} dari mana saja, lalu bicara.\n"
         f"Tidak perlu mengklik jendela ini dulu.\n\n"
-        f"Telinga: buka {telinga.alamat_halaman} di Chrome\n"
-        f"dan izinkan mikrofon. Biarkan tabnya terbuka.\n\n"
-        f"Proyek aktif: {konfig.proyek_aktif}\n"
-        f"Model: {konfig.model}\n\n"
-        f"Berhenti: Ctrl+C di terminal."
+        f"Telinga  {telinga.alamat_halaman}\n"
+        f"         Buka di Chrome, izinkan mikrofon,\n"
+        f"         biarkan tabnya terbuka.\n\n"
+        f"Berhenti Ctrl+C di terminal, atau klik × di atas."
+    )
+    jendela.set_kaki(
+        f"{konfig.proyek_aktif.name.upper()}   ·   {konfig.model.upper()}"
+        f"   ·   {tombol.upper()}"
     )
     print(f"JARVIS siap. Tekan {tombol} lalu bicara.")
     print(f"Buka {telinga.alamat_halaman} di Chrome dan izinkan mikrofon.")

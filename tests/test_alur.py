@@ -58,11 +58,15 @@ class OtakMeledak:
 
 class JendelaPalsu:
     def __init__(self):
-        self.status, self.dengar_teks, self.detail = [], [], []
+        self.status, self.keadaan, self.dengar_teks, self.detail = [], [], [], []
 
-    def set_status(self, t): self.status.append(t)
+    def set_status(self, t, keadaan="diam"):
+        self.status.append(t)
+        self.keadaan.append(keadaan)
+
     def set_dengar(self, t): self.dengar_teks.append(t)
     def set_detail(self, t): self.detail.append(t)
+    def set_kaki(self, t): pass
 
 
 class Konfig:
@@ -132,6 +136,22 @@ async def test_penolakan_diucapkan_bukan_didiamkan():
     await satu_putaran(otak, TelingaPalsu("hapus semua"),
                        JendelaPalsu(), Konfig(), ucap)
     assert diucapkan and "tidak bisa" in diucapkan[0].lower()
+
+
+async def test_lampu_menyala_mendengar_lalu_kembali_diam():
+    _, ucap = perekam()
+    jendela = JendelaPalsu()
+    await satu_putaran(OtakPalsu(), TelingaPalsu("halo"), jendela, Konfig(), ucap)
+    assert jendela.keadaan[0] == "dengar"
+    assert "kerja" in jendela.keadaan
+    assert jendela.keadaan[-1] == "diam"
+
+
+async def test_lampu_merah_saat_telinga_putus():
+    _, ucap = perekam()
+    jendela = JendelaPalsu()
+    await satu_putaran(OtakPalsu(), TelingaPutus(), jendela, Konfig(), ucap)
+    assert jendela.keadaan[-1] == "gagal"
 
 
 async def test_otak_gagal_tidak_menjatuhkan_putaran():
