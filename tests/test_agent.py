@@ -66,6 +66,34 @@ def test_ringkasan_dipotong_kalau_terlalu_panjang():
     assert len(ambil_ringkasan("x" * 500)) <= 200
 
 
+def test_potongan_berhenti_di_akhir_kalimat():
+    """Memotong di tengah kata membuat suaranya terdengar putus. Ini pernah
+    terjadi: 'beresin file yang ber' lalu diam."""
+    panjang = (
+        "Oke deh, jadi gini. Aku ini JARVIS, asisten coding yang nemenin kamu "
+        "lewat suara. Kamu tinggal ngomong aja mau ngapain, entah itu ngecek "
+        "kode yang error, nambah fitur baru, atau beresin file yang berantakan "
+        "biar rapi lagi dan enak dibaca."
+    )
+    hasil = ambil_ringkasan(panjang)
+    assert len(hasil) <= 200
+    assert hasil.endswith(".")            # berhenti di akhir kalimat
+    assert "ber" != hasil[-3:]            # bukan potongan kata
+
+
+def test_kalimat_pertama_dipakai_kalau_sudah_kepanjangan_sendiri():
+    satu = "Ini satu kalimat yang sangat panjang sekali " + "panjang " * 40 + "titik."
+    hasil = ambil_ringkasan(satu)
+    assert len(hasil) <= 200
+    assert not hasil.rstrip("…").endswith(" ")   # tidak putus di spasi
+    assert hasil.endswith("…")                   # ditandai memang terpotong
+
+
+def test_kalimat_pendek_tidak_disentuh():
+    assert ambil_ringkasan("Udah kok, typo-nya di baris 34.") == \
+        "Udah kok, typo-nya di baris 34."
+
+
 def test_detail_kosong_menghasilkan_ringkasan_cadangan():
     assert ambil_ringkasan("") == "Selesai, tapi tidak ada keterangan."
 

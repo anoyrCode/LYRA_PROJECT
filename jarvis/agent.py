@@ -52,11 +52,33 @@ def cari_claude() -> str:
 
 
 def ambil_ringkasan(detail: str) -> str:
-    """Ambil satu kalimat untuk diucapkan. Sisanya untuk layar."""
+    """Ambil satu kalimat untuk diucapkan. Sisanya untuk layar.
+
+    Pemotongan berhenti di akhir kalimat, bukan di tengah kata. Memotong
+    sembarangan membuat suaranya terdengar putus di tengah — pernah terjadi
+    dan langsung terasa rusak bagi pendengar.
+    """
     baris = [b.strip() for b in (detail or "").strip().splitlines() if b.strip()]
     if not baris:
         return "Selesai, tapi tidak ada keterangan."
-    return baris[-1][:BATAS_RINGKASAN]
+
+    teks = baris[-1]
+    if len(teks) <= BATAS_RINGKASAN:
+        return teks
+
+    # Cari akhir kalimat terakhir yang masih muat.
+    potong = teks[:BATAS_RINGKASAN]
+    akhir = max(potong.rfind(t) for t in (". ", "! ", "? ", ".", "!", "?"))
+    if akhir >= BATAS_RINGKASAN // 3:          # jangan sampai terlalu pendek
+        return potong[: akhir + 1].strip()
+
+    # Tidak ada akhir kalimat yang muat — potong di batas kata.
+    # Ruang untuk "…" disisakan supaya hasilnya tidak melewati batas.
+    potong = teks[: BATAS_RINGKASAN - 1]
+    spasi = potong.rfind(" ")
+    if spasi > 0:
+        return potong[:spasi].rstrip(" ,;:-") + "…"
+    return potong.rstrip() + "…"
 
 
 def pesan_penolakan(ditolak: list[str]) -> str:
