@@ -101,7 +101,19 @@ async def jalankan() -> None:
 
     telinga = Telinga(konfig.port, konfig.bahasa, tombol=tombol,
                       proyek=konfig.proyek_aktif)
-    await telinga.mulai()
+    try:
+        await telinga.mulai()
+    except OSError as e:
+        # Port terpakai hampir selalu berarti JARVIS lain masih hidup.
+        # Traceback Python tidak menolong siapa pun di sini.
+        if getattr(e, "errno", None) in (48, 98, 10048):
+            print(f"\n  JARVIS sepertinya sudah jalan (port {konfig.port} "
+                  f"terpakai).\n")
+            print(f"  Kalau iya, cukup buka http://localhost:{konfig.port + 1}/")
+            print("  Kalau tidak, tutup jendela JARVIS yang lama dulu, atau")
+            print("  ganti nomor port di config/jarvis.toml.\n")
+            sys.exit(1)
+        raise
     tampilan = Tampilan(telinga, laju=konfig.laju, nada=konfig.nada)
     # Permintaan izin diumumkan dengan suara supaya terdengar walau Chrome
     # sedang tersembunyi — tanpa ini JARVIS terlihat menggantung tanpa sebab.
