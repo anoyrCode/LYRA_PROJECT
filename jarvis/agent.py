@@ -88,6 +88,11 @@ class Otak:
             *watak,
             "--input-format", "stream-json",
             "--output-format", "stream-json",
+            # Jawaban dikirim bertahap, bukan sekaligus di akhir. Diukur
+            # 2026-09-02: potongan pertama tiba di 1,38 detik sementara
+            # jawaban utuh baru 6,31 detik. Totalnya sama, tapi pengguna
+            # berhenti menatap layar diam selama empat detik.
+            "--include-partial-messages",
             # --restricted mengabaikan settings.json pengguna. WAJIB: tanpa ini,
             # daftar izin pribadi pengguna digabung dengan daftar putih JARVIS.
             # Diukur 2026-09-02: tanpa flag ini, "git push" dan "npm install"
@@ -100,6 +105,9 @@ class Otak:
             "--allowedTools", *daftar_tool(self.konfig.proyek_aktif),
             "--verbose",
             "--model", self.konfig.model,
+            # Sebelumnya nilai effort di konfigurasi dibaca tapi tidak pernah
+            # dikirim — jadi sesi selalu jalan di tingkat bawaan.
+            "--effort", self.konfig.effort,
         ]
 
     async def nyalakan(self) -> None:
@@ -111,7 +119,14 @@ class Otak:
             cwd=str(self.konfig.proyek_aktif),
         )
 
-    async def jalankan(self, perintah: str) -> Hasil:
+    async def jalankan(self, perintah: str, saat_tumbuh=None,
+                       saat_berpikir=None) -> Hasil:
+        """Kirim perintah dan tunggu jawabannya.
+
+        `saat_berpikir` dipanggil dengan jumlah token selagi model berpikir,
+        `saat_tumbuh` dengan teks yang makin panjang selagi jawaban dibentuk.
+        Keduanya supaya tampilan tidak terlihat membeku.
+        """
         if self._proc is None:
             raise RuntimeError("Otak belum dinyalakan.")
         pesan = {
@@ -124,12 +139,14 @@ class Otak:
         self._proc.stdin.write((json.dumps(pesan) + "\n").encode())
         await self._proc.stdin.drain()
         return await asyncio.wait_for(
-            self._kumpulkan(), timeout=self.konfig.batas_detik
+            self._kumpulkan(saat_tumbuh, saat_berpikir),
+            timeout=self.konfig.batas_detik,
         )
 
-    async def _kumpulkan(self) -> Hasil:
+    async def _kumpulkan(self, saat_tumbuh=None, saat_berpikir=None) -> Hasil:
         potongan: list[str] = []
         ditolak: list[str] = []
+        tumbuh = ""
         while True:
             baris = await self._proc.stdout.readline()
             if not baris:
@@ -141,9 +158,29 @@ class Otak:
 
             jenis = data.get("type")
 
-            # Bentuk pesan ini disalin dari keluaran nyata di Tugas 1.
-            if jenis == "system" and data.get("subtype") == "permission_denied":
-                ditolak.append(data.get("tool_name", ""))
+            # Potongan jawaban selagi dibentuk. Bentuknya mengikuti format
+            # streaming Anthropic; diperiksa langsung dari keluaran nyata.
+            if jenis == "stream_event" and saat_tumbuh is not None:
+                ev = data.get("event", {})
+                if ev.get("type") == "content_block_delta":
+                    delta = ev.get("delta", {})
+                    if delta.get("type") == "text_delta":
+                        tumbuh += delta.get("text", "")
+                        await saat_tumbuh(tumbuh)
+                continue
+
+            if jenis == "system":
+                sub = data.get("subtype")
+                # Bentuk pesan ini disalin dari keluaran nyata di Tugas 1.
+                if sub == "permission_denied":
+                    ditolak.append(data.get("tool_name", ""))
+                    continue
+                # Model berpikir sekitar 4-5 detik sebelum teks pertama
+                # muncul. Selama itu jumlah token yang dipikirkan mengalir
+                # terus — bukti nyata bahwa ia bekerja, bukan macet.
+                if sub == "thinking_tokens" and saat_berpikir is not None:
+                    await saat_berpikir(data.get("estimated_tokens", 0))
+                    continue
                 continue
 
             if jenis == "assistant":

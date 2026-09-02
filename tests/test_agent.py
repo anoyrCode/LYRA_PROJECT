@@ -5,6 +5,7 @@ from jarvis.agent import Otak, ambil_ringkasan, cari_claude, pesan_penolakan
 
 class KonfigPalsu:
     model = "haiku"
+    effort = "medium"
     batas_detik = 60
     proyek_aktif = Path("C:/Users/ASUS/JARVIS")
 
@@ -37,6 +38,19 @@ def test_pengaman_wajib_selalu_terpasang():
     perintah = Otak(KonfigPalsu(None)).susun_perintah()
     for wajib in ("--restricted", "--permission-mode", "manual", "--allowedTools"):
         assert wajib in perintah
+
+
+def test_effort_dari_konfigurasi_benar_benar_dikirim():
+    # Nilainya sempat dibaca dari konfigurasi tapi tidak pernah dipakai.
+    perintah = Otak(KonfigPalsu(None)).susun_perintah()
+    assert "--effort" in perintah
+    assert perintah[perintah.index("--effort") + 1] == "medium"
+
+
+def test_jawaban_dikirim_bertahap():
+    # Tanpa flag ini, jawaban baru muncul sekaligus di akhir dan pengguna
+    # menatap layar diam selama beberapa detik.
+    assert "--include-partial-messages" in Otak(KonfigPalsu(None)).susun_perintah()
 
 
 def test_ringkasan_diambil_dari_kalimat_terakhir():

@@ -45,6 +45,22 @@ class Tampilan:
     async def set_jawaban(self, teks: str) -> None:
         await self.telinga.kirim({"jawaban": teks})
 
+    async def set_berpikir(self, token: int) -> None:
+        """Tampilkan bahwa model sedang berpikir, dengan angka sungguhan.
+
+        Model butuh sekitar 4-5 detik sebelum teks pertama muncul. Tanpa ini
+        layar terlihat membeku selama itu.
+        """
+        await self.telinga.kirim({"berpikir": token})
+
+    async def set_tumbuh(self, teks: str) -> None:
+        """Perbarui jawaban yang sedang dibentuk, di tempat yang sama.
+
+        Dipanggil berkali-kali dengan teks yang makin panjang, supaya
+        pengguna melihat jawabannya terbentuk alih-alih menatap layar diam.
+        """
+        await self.telinga.kirim({"tumbuh": teks})
+
     async def set_kaki(self, teks: str) -> None:
         await self.telinga.kirim({"kaki": teks})
 

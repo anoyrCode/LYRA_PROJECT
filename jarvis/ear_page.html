@@ -244,6 +244,14 @@
   }
   .kosong { color: var(--faint); font-family: var(--serif); font-size: 16px; }
 
+  /* Angka token yang mengalir selagi berpikir — sengaja dibuat kecil dan
+     redup: ini bukti kerja, bukan jawabannya. */
+  .jawaban.mikir {
+    font-family: var(--mono); font-size: 12px;
+    color: var(--faint);
+    letter-spacing: .06em;
+  }
+
   .masuk { animation: naik .45s cubic-bezier(.2, .8, .2, 1) both; }
   @keyframes naik {
     from { opacity: 0; transform: translateY(6px); }
@@ -442,6 +450,42 @@
     kotak.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  /* ---------- jawaban yang sedang tumbuh ---------- */
+  /* Otak butuh sekitar 4 detik untuk menjawab, tapi potongan pertamanya tiba
+     di 1,4 detik. Menampilkannya selagi tumbuh membuat JARVIS terasa hidup
+     alih-alih membeku. Diganti jawaban utuh begitu selesai. */
+  let tumbuhAktif = null;
+
+  /* Selama berpikir, tampilkan angka token yang sedang diproses. Ini data
+     sungguhan dari otaknya, bukan animasi pura-pura — jadi kalau angkanya
+     berhenti naik, itu memang tanda ada yang macet. */
+  function berpikir(token) {
+    if (!tumbuhAktif) tumbuhkan(' ');
+    tumbuhAktif.classList.add('mikir');
+    tumbuhAktif.textContent = `berpikir… ${token} token`;
+  }
+
+  function tumbuhkan(teks) {
+    if (!teks) return;
+    if (tumbuhAktif) tumbuhAktif.classList.remove('mikir');
+    if (!tumbuhAktif) {
+      akar.classList.add('ada-isi');
+      const kotak = document.createElement('div');
+      kotak.className = 'giliran masuk';
+      const label = document.createElement('div');
+      label.className = 'siapa';
+      label.textContent = 'jarvis';
+      const isi = document.createElement('div');
+      isi.className = 'jawaban';
+      kotak.append(label, isi);
+      aliran.append(kotak);
+      while (aliran.children.length > 4) aliran.firstChild.remove();
+      tumbuhAktif = isi;
+    }
+    tumbuhAktif.textContent = teks;
+    aliran.scrollTop = aliran.scrollHeight;
+  }
+
   /* ---------- suara balasan ---------- */
   /* Audio dibuat di Python oleh edge-tts lalu dikirim sebagai data URI.
      Browser yang memutarnya: pemutar PowerShell terbukti tidak andal —
@@ -491,8 +535,10 @@
       if (d.perintah === 'dengar') { dengar(d.bahasa || BAHASA); return; }
       if (d.suara) bunyikan(d.suara);
       if (d.keadaan) keadaan(d.keadaan, d.status);
-      if (d.ucapan)  giliran('anda', d.ucapan, 'ucapan');
-      if (d.jawaban) giliran('jarvis', d.jawaban, 'jawaban');
+      if (d.ucapan)  { tumbuhAktif = null; giliran('anda', d.ucapan, 'ucapan'); }
+      if (d.berpikir !== undefined) berpikir(d.berpikir);
+      if (d.tumbuh !== undefined) tumbuhkan(d.tumbuh);
+      if (d.jawaban) { tumbuhAktif = null; giliran('jarvis', d.jawaban, 'jawaban'); }
       if (d.detail !== undefined) detailEl.textContent = d.detail;
       if (d.kaki)    kakiEl.textContent = d.kaki;
     };

@@ -23,13 +23,19 @@ class OtakPalsu:
         self._hasil = hasil or Hasil(ringkasan="Sudah diperbaiki.",
                                      detail="Detail panjang.")
 
-    async def jalankan(self, perintah):
+    async def jalankan(self, perintah, saat_tumbuh=None, saat_berpikir=None):
         self.diterima.append(perintah)
+        if saat_berpikir is not None:
+            await saat_berpikir(37)               # tiru proses berpikir
+            await saat_berpikir(184)
+        if saat_tumbuh is not None:
+            await saat_tumbuh("Sudah")            # tiru jawaban yang tumbuh
+            await saat_tumbuh("Sudah diperbaiki.")
         return self._hasil
 
 
 class OtakMeledak:
-    async def jalankan(self, perintah):
+    async def jalankan(self, perintah, saat_tumbuh=None, saat_berpikir=None):
         raise RuntimeError("proses otak mati")
 
 
@@ -37,6 +43,7 @@ class TampilanPalsu:
     def __init__(self):
         self.status, self.keadaan = [], []
         self.ucapan, self.jawaban, self.detail, self.kaki = [], [], [], []
+        self.tumbuh, self.berpikir = [], []
 
     async def set_status(self, t, keadaan="diam"):
         self.status.append(t)
@@ -44,6 +51,8 @@ class TampilanPalsu:
 
     async def set_dengar(self, t): self.ucapan.append(t)
     async def set_jawaban(self, t): self.jawaban.append(t)
+    async def set_tumbuh(self, t): self.tumbuh.append(t)
+    async def set_berpikir(self, n): self.berpikir.append(n)
     async def set_detail(self, t): self.detail.append(t)
     async def set_kaki(self, t): self.kaki.append(t)
 
@@ -73,6 +82,24 @@ async def test_alur_penuh_mengucapkan_ringkasan():
     assert diucapkan == ["Sudah diperbaiki."]
     assert tampilan.jawaban == ["Sudah diperbaiki."]
     assert "Detail panjang." in tampilan.detail
+
+
+async def test_proses_berpikir_ditampilkan():
+    """Model berpikir 4-5 detik sebelum teks pertama muncul. Tanpa tanda
+    apa pun, layar terlihat membeku selama itu."""
+    _, ucap = perekam()
+    tampilan = TampilanPalsu()
+    await satu_putaran(OtakPalsu(), tampilan, Konfig(), ucap, "halo")
+    assert tampilan.berpikir == [37, 184]
+
+
+async def test_jawaban_ditampilkan_selagi_tumbuh():
+    """Otak butuh beberapa detik menjawab; potongannya harus tampil selagi
+    dibentuk supaya tampilan tidak terlihat membeku."""
+    _, ucap = perekam()
+    tampilan = TampilanPalsu()
+    await satu_putaran(OtakPalsu(), tampilan, Konfig(), ucap, "halo")
+    assert tampilan.tumbuh == ["Sudah", "Sudah diperbaiki."]
 
 
 async def test_ucapan_ditampilkan_sebelum_dikerjakan():

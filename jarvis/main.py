@@ -66,7 +66,11 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
     _catat(f"DENGAR: {teks}")
 
     try:
-        hasil = await otak.jalankan(teks)
+        hasil = await otak.jalankan(
+            teks,
+            saat_tumbuh=tampilan.set_tumbuh,
+            saat_berpikir=tampilan.set_berpikir,
+        )
     except asyncio.TimeoutError:
         await tampilan.set_status("terlalu lama", "gagal")
         await ucap("Perintahnya terlalu lama, saya hentikan.", konfig.suara)
