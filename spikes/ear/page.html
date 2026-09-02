@@ -1,0 +1,87 @@
+<!-- spikes/ear/page.html — KODE BUANG -->
+<!doctype html>
+<meta charset="utf-8">
+<title>Uji telinga JARVIS</title>
+<style>
+  body { font-family: system-ui, Segoe UI, sans-serif; background: #0f1115;
+         color: #d8dee9; padding: 1.5rem; line-height: 1.5; }
+  h1 { margin: 0 0 .3rem; font-size: 1.3rem; }
+  .langkah { background: #141821; padding: .8rem 1rem; border-radius: 8px;
+             margin: .8rem 0; border-left: 3px solid #5e81ac; }
+  #status { font-size: 1.15rem; margin: 1rem 0; font-weight: 600; }
+  .dengar { color: #a3be8c; }
+  .diam   { color: #6c7686; }
+  .mati   { color: #bf616a; }
+  button { padding: .7rem 1.3rem; font-size: 1rem; cursor: pointer;
+           background: #5e81ac; color: #fff; border: 0; border-radius: 6px; }
+  button:disabled { background: #3b4252; cursor: default; }
+  #log { font-family: Consolas, monospace; white-space: pre-wrap;
+         font-size: .85rem; color: #8b93a3; background: #141821;
+         padding: .8rem; border-radius: 8px; max-height: 45vh;
+         overflow-y: auto; margin-top: 1rem; }
+  .hasil { color: #a3be8c; font-weight: 600; }
+</style>
+
+<h1>Uji telinga JARVIS</h1>
+<p>Menguji apakah Web Speech API tetap bekerja saat Chrome tidak sedang aktif.</p>
+
+<div class="langkah">
+  <b>Keadaan 1</b> — klik Mulai, bicara sambil melihat halaman ini.
+</div>
+<div class="langkah">
+  <b>Keadaan 2</b> — pindah ke tab Chrome lain, lalu bicara.
+</div>
+<div class="langkah">
+  <b>Keadaan 3</b> — kecilkan Chrome, buka editor, lalu bicara.
+  <i>Ini keadaan nyata saat JARVIS dipakai.</i>
+</div>
+
+<p>Kalimat uji akurasi:<br>
+<b>"tolong perbaiki error di file component dashboard, terus commit ke branch dev"</b></p>
+
+<button id="mulai">Mulai mendengar</button>
+<div id="status" class="diam">belum mulai</div>
+<div id="log"></div>
+
+<script>
+  const logEl = document.getElementById('log');
+  const statusEl = document.getElementById('status');
+
+  const log = (t, kelas) => {
+    const waktu = new Date().toLocaleTimeString();
+    logEl.innerHTML += `<span class="${kelas || ''}">[${waktu}] ${t}</span>\n`;
+    logEl.scrollTop = logEl.scrollHeight;
+  };
+  const set = (t, k) => { statusEl.textContent = t; statusEl.className = k; };
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    set('GAGAL: browser ini tidak punya Web Speech API', 'mati');
+    document.getElementById('mulai').disabled = true;
+  }
+
+  document.getElementById('mulai').onclick = () => {
+    document.getElementById('mulai').disabled = true;
+    const r = new SR();
+    r.lang = 'id-ID';
+    r.continuous = true;
+    r.interimResults = false;
+
+    r.onstart = () => { set('MENDENGAR — silakan bicara', 'dengar');
+                        log('mulai mendengar'); };
+    r.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const teks = e.results[i][0].transcript.trim();
+        const yakin = (e.results[i][0].confidence * 100).toFixed(0);
+        const terlihat = document.visibilityState;
+        log(`DENGAR (${yakin}%, halaman ${terlihat}): ${teks}`, 'hasil');
+      }
+    };
+    r.onerror = (e) => log('ERROR: ' + e.error, 'mati');
+    r.onend = () => {
+      log('berhenti — menyalakan ulang otomatis');
+      try { r.start(); } catch (_) { set('berhenti', 'mati'); }
+    };
+    r.start();
+  };
+</script>

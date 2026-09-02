@@ -1,0 +1,21 @@
+[hotkey]
+kombinasi = "<ctrl>+<alt>+<space>"
+
+[otak]
+model = "sonnet"
+effort = "medium"
+batas_detik = 60
+
+[telinga]
+port = 8765
+bahasa = "id-ID"
+
+[suara]
+nama = "id-ID-ArdiNeural"
+
+[sesi]
+menit_kedaluwarsa = 15
+
+[proyek]
+aktif = "C:/Users/ASUS/JARVIS"
+daftar = ["C:/Users/ASUS/JARVIS"]
