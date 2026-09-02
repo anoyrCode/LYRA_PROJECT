@@ -21,17 +21,69 @@ from pathlib import Path
 
 from websockets.asyncio.server import serve
 
+from jarvis.permissions import Keputusan, jelaskan, periksa
+
 HALAMAN = Path(__file__).parent / "ear_page.html"
+
+# Berapa lama menunggu pengguna mengklik sebelum dianggap menolak. Diam
+# berarti tidak: pengguna yang meninggalkan meja tidak boleh berarti izin.
+BATAS_IZIN = 60.0
+
+# Diucapkan saat meminta izin. Sengaja pendek — ini interupsi, bukan laporan.
+_UCAPAN = {
+    "Bash": "jalanin perintah ini",
+    "Write": "nulis file di luar proyek",
+    "Edit": "ubah file di luar proyek",
+    "WebFetch": "buka alamat ini",
+    "WebSearch": "cari di internet",
+}
+
+
+def _ucapan_izin(tool: str) -> str:
+    return _UCAPAN.get(tool, f"pakai {tool}")
 
 
 class _Handler(BaseHTTPRequestHandler):
-    """Melayani halaman telinga, dengan port dan bahasa disisipkan."""
+    """Melayani halaman telinga, dan menerima pertanyaan izin dari hook."""
 
-    def __init__(self, *a, port_ws: int, bahasa: str, tombol: str, **kw):
+    def __init__(self, *a, port_ws: int, bahasa: str, tombol: str,
+                 telinga=None, loop=None, **kw):
         self.port_ws = port_ws
         self.bahasa = bahasa
         self.tombol = tombol
+        self.telinga = telinga
+        self.loop = loop
         super().__init__(*a, **kw)
+
+    def do_POST(self):
+        """Hook PreToolUse bertanya di sini.
+
+        Berjalan di ulir server, sementara tampilan dan penantian ada di loop
+        asyncio — jadi permintaannya diseberangkan lewat
+        run_coroutine_threadsafe.
+        """
+        if self.path.rstrip("/") != "/izin":
+            self.send_error(404)
+            return
+        try:
+            panjang = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(panjang).decode("utf-8"))
+            masa = asyncio.run_coroutine_threadsafe(
+                self.telinga.tanya_izin(data.get("tool", ""),
+                                        data.get("args", {}) or {}),
+                self.loop,
+            )
+            boleh, alasan = masa.result(timeout=BATAS_IZIN + 5)
+        except Exception as e:
+            # Gagal apa pun berarti tolak — rem yang macet harus mengerem.
+            boleh, alasan = False, f"JARVIS gagal bertanya: {e!r}"
+
+        isi = json.dumps({"boleh": boleh, "alasan": alasan}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(isi)))
+        self.end_headers()
+        self.wfile.write(isi)
 
     def do_GET(self):
         isi = (
@@ -52,14 +104,19 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class Telinga:
-    def __init__(self, port: int, bahasa: str, tombol: str = "hotkey"):
+    def __init__(self, port: int, bahasa: str, tombol: str = "hotkey",
+                 proyek: Path | None = None, ucap=None):
         self.port = port
         self.bahasa = bahasa
         self.tombol = tombol
+        self.proyek = Path(proyek) if proyek else Path.cwd()
+        self.ucap = ucap                      # untuk mengumumkan permintaan izin
         self._klien = None
         self._server = None
         self._http: ThreadingHTTPServer | None = None
         self._masuk: asyncio.Queue[str] = asyncio.Queue()
+        self._izin: dict[str, asyncio.Future] = {}
+        self._nomor_izin = 0
 
     @property
     def terhubung(self) -> bool:
@@ -77,7 +134,8 @@ class Telinga:
         self._http = ThreadingHTTPServer(
             ("127.0.0.1", self.port + 1),
             partial(_Handler, port_ws=self.port, bahasa=self.bahasa,
-                    tombol=self.tombol),
+                    tombol=self.tombol, telinga=self,
+                    loop=asyncio.get_running_loop()),
         )
         threading.Thread(target=self._http.serve_forever, daemon=True).start()
 
@@ -91,6 +149,11 @@ class Telinga:
                     continue
                 if "teks" in data:
                     await self._masuk.put(data["teks"])
+                elif "izin_jawab" in data:
+                    j = data["izin_jawab"]
+                    masa = self._izin.pop(str(j.get("id")), None)
+                    if masa is not None and not masa.done():
+                        masa.set_result(bool(j.get("boleh")))
         finally:
             if self._klien is ws:
                 self._klien = None
@@ -104,6 +167,44 @@ class Telinga:
             await self._klien.send(json.dumps(data))
         except Exception:
             pass
+
+    async def tanya_izin(self, tool: str, args: dict) -> tuple[bool, str]:
+        """Putuskan apakah sebuah aksi boleh jalan.
+
+        Aksi yang aman diizinkan tanpa mengganggu pengguna. Sisanya
+        ditampilkan sebagai dialog di halaman, diumumkan dengan suara supaya
+        terdengar meski Chrome tersembunyi, lalu ditunggu jawabannya.
+        """
+        if periksa(tool, args, self.proyek) is Keputusan.IZINKAN:
+            return True, "Aman, tidak perlu ditanyakan."
+
+        keterangan = jelaskan(tool, args)
+
+        if not self.terhubung:
+            return False, "Halaman JARVIS tidak terbuka, jadi tidak bisa bertanya."
+
+        self._nomor_izin += 1
+        nomor = str(self._nomor_izin)
+        masa: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._izin[nomor] = masa
+
+        await self.kirim({"izin": {"id": nomor, "tool": tool,
+                                   "keterangan": keterangan}})
+        if self.ucap is not None:
+            # Diumumkan supaya terdengar walau Chrome sedang tersembunyi.
+            await self.ucap(f"Boleh {_ucapan_izin(tool)}?")
+
+        try:
+            boleh = await asyncio.wait_for(masa, timeout=BATAS_IZIN)
+        except asyncio.TimeoutError:
+            self._izin.pop(nomor, None)
+            await self.kirim({"izin_tutup": nomor})
+            return False, "Tidak dijawab dalam waktu yang ditentukan."
+        finally:
+            self._izin.pop(nomor, None)
+
+        return (True, "Diizinkan pengguna.") if boleh else \
+               (False, "Ditolak pengguna.")
 
     async def minta_dengar(self) -> None:
         """Suruh halaman mulai mendengar.

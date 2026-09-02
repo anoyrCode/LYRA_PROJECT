@@ -14,19 +14,24 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from jarvis.config import Konfigurasi
-from jarvis.permissions import PENOLAKAN_RAMAH, daftar_tool
 
 BATAS_RINGKASAN = 200
 
 # --restricted membuang tool yang menjalankan perintah kecuali disebut di sini.
-# Bash sengaja TIDAK disebut: dengan begitu agent tidak punya cara menjalankan
-# perintah shell sama sekali. Ini satu-satunya batas yang bisa JARVIS jamin
-# sendiri — daftar putih Bash(...) terbukti tidak menahan (lihat permissions.py
-# dan spikes/HASIL.md). Tidak ada WebFetch, WebSearch, atau Task juga.
-TOOL_DIPAKAI = ["Read", "Edit", "Write", "Glob", "Grep"]
+#
+# Bash sekarang diberikan lagi. Dulu dicabut karena batasnya ditentukan Claude
+# Code dan tidak bisa dijamin — `echo` lolos tanpa bisa dicegah. Sekarang hook
+# PreToolUse yang menjaganya, dan keputusannya milik permissions.py.
+#
+# WebFetch, WebSearch, dan Task tetap tidak diberikan: perintah suara tidak
+# perlu akses jaringan, dan subagent menyulitkan penelusuran siapa melakukan
+# apa saat ada yang salah.
+TOOL_DIPAKAI = ["Read", "Edit", "Write", "Glob", "Grep", "Bash"]
 
 
 @dataclass
@@ -34,6 +39,30 @@ class Hasil:
     ringkasan: str
     detail: str
     ditolak: list[str] = field(default_factory=list)
+
+
+def tulis_setelan_hook(tujuan: Path, port: int) -> Path:
+    """Tulis berkas setelan yang memasang hook izin, lalu kembalikan path-nya.
+
+    Hook dipanggil sebelum setiap pemakaian tool berisiko dan menanyakannya ke
+    JARVIS lewat port ini.
+    """
+    hook = Path(__file__).parent / "hook_izin.py"
+    berkas = Path(tujuan) / "hook.settings.json"
+    berkas.parent.mkdir(parents=True, exist_ok=True)
+    berkas.write_text(json.dumps({
+        "hooks": {
+            "PreToolUse": [{
+                "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch",
+                "hooks": [{
+                    "type": "command",
+                    "command": f'{sys.executable} "{hook}" {port}',
+                    "timeout": 120,
+                }],
+            }]
+        }
+    }, indent=2), encoding="utf-8")
+    return berkas
 
 
 def cari_claude() -> str:
@@ -82,18 +111,28 @@ def ambil_ringkasan(detail: str) -> str:
 
 
 def pesan_penolakan(ditolak: list[str]) -> str:
-    """Jelaskan kenapa aksi gagal, supaya pengguna tidak mengira JARVIS rusak."""
+    """Jelaskan kenapa aksi gagal, supaya pengguna tidak mengira JARVIS rusak.
+
+    Sekarang jarang terpakai: penolakan biasanya datang dari hook, dan agent
+    sudah menjelaskannya sendiri. Tetap dipertahankan untuk penolakan yang
+    datang dari lapisan bawaan Claude Code.
+    """
     if not ditolak:
         return ""
-    umum = "Aksi itu tidak diizinkan lewat suara."
-    # dict.fromkeys menjaga urutan sekaligus membuang duplikat.
-    return " ".join(dict.fromkeys(PENOLAKAN_RAMAH.get(t, umum) for t in ditolak))
+    unik = list(dict.fromkeys(t for t in ditolak if t))
+    if not unik:
+        return "Aksi itu tidak diizinkan."
+    return f"Aksi {', '.join(unik)} tidak diizinkan."
 
 
 class Otak:
-    def __init__(self, konfig: Konfigurasi):
+    def __init__(self, konfig: Konfigurasi, port_izin: int | None = None):
         self.konfig = konfig
         self._proc: asyncio.subprocess.Process | None = None
+        # Hook menuju server HTTP-nya telinga, yang ada di port + 1.
+        self._berkas_hook = tulis_setelan_hook(
+            Path(konfig.sumber).parent, port_izin or konfig.port + 1
+        )
 
     def susun_perintah(self) -> list[str]:
         """Susun baris perintah untuk menyalakan otak.
@@ -123,8 +162,16 @@ class Otak:
             # pengetatan opsional; ini menutup kebocoran nyata.
             "--restricted",
             "--tools", ",".join(TOOL_DIPAKAI),
-            "--permission-mode", "manual",
-            "--allowedTools", *daftar_tool(self.konfig.proyek_aktif),
+            # Lapisan izin bawaan sengaja dibuka lebar. Yang menjadi rem
+            # adalah hook, karena keputusannya milik JARVIS dan bisa dijamin.
+            # Membiarkan lapisan bawaan ikut menahan justru berbahaya: aksi
+            # yang sudah Anda izinkan bisa tetap tertolak diam-diam.
+            #
+            # Jangan pernah memakai --permission-mode bypassPermissions di
+            # sini: itu melewati hook sepenuhnya, jadi remnya hilang tanpa
+            # tanda apa pun. Terbukti saat pengujian (spikes/HASIL.md).
+            "--allowedTools", *TOOL_DIPAKAI,
+            "--settings", str(self._berkas_hook),
             "--verbose",
             "--model", self.konfig.model,
             # Sebelumnya nilai effort di konfigurasi dibaca tapi tidak pernah

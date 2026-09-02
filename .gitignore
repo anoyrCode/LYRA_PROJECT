@@ -30,3 +30,6 @@ desktop.ini
 /tes 02/
 /tes 03/
 /testing/
+
+# Dibuat ulang saat JARVIS menyala
+config/hook.settings.json

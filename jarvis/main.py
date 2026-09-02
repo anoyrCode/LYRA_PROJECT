@@ -99,9 +99,13 @@ async def jalankan() -> None:
     konfig = muat(BERKAS_KONFIG)
     tombol = sebut_hotkey(konfig.kombinasi)
 
-    telinga = Telinga(konfig.port, konfig.bahasa, tombol=tombol)
+    telinga = Telinga(konfig.port, konfig.bahasa, tombol=tombol,
+                      proyek=konfig.proyek_aktif)
     await telinga.mulai()
     tampilan = Tampilan(telinga, laju=konfig.laju, nada=konfig.nada)
+    # Permintaan izin diumumkan dengan suara supaya terdengar walau Chrome
+    # sedang tersembunyi — tanpa ini JARVIS terlihat menggantung tanpa sebab.
+    telinga.ucap = lambda teks: tampilan.ucapkan(teks, konfig.suara)
 
     otak = Otak(konfig)
     await otak.nyalakan()

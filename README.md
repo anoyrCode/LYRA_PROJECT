@@ -27,33 +27,43 @@ cd C:\Users\ASUS\JARVIS
 .\.venv\Scripts\python.exe -m jarvis.main
 ```
 
-## Yang bisa dilakukan lewat suara
+## Apa yang boleh dilakukan
 
-- Membaca dan menjelaskan berkas
-- Mencari isi berkas dan menelusuri folder
+JARVIS bisa menyentuh seluruh komputer, tapi aksi yang berisiko selalu minta
+izin Anda dulu.
+
+**Jalan langsung tanpa bertanya:**
+
+- Membaca berkas, mencari isi, menelusuri folder — **di mana pun**
 - Mengubah dan menulis berkas **di dalam folder proyek aktif**
+- Perintah terminal yang tidak merusak: `git status`, `git diff`, `ls`,
+  `pytest`, `npm run`
 
-Contoh: *"baca file config dan jelaskan isinya"*, *"perbaiki typo di
-permissions.py"*, *"cari semua fungsi yang pakai daftar_tool"*.
+**Minta izin dulu — muncul dialog di Chrome dan diumumkan dengan suara:**
 
-## Yang sengaja TIDAK bisa
+- Menulis atau mengubah berkas **di luar** folder proyek aktif
+- Menghapus apa pun
+- Perintah terminal lainnya
+- Install paket, `git push`, akses jaringan
 
-Menjalankan perintah shell, mengakses jaringan, dan menulis di luar folder
-proyek aktif.
+### Diam berarti tolak
 
-Ini bukan keterbatasan yang belum sempat dikerjakan — ini keputusan. Perintah
-suara yang salah dengar tidak boleh merusak apa pun. Agent dijalankan tanpa
-tool Bash sama sekali, jadi tidak ada perintah yang bisa lolos. Diverifikasi
-langsung dari daftar tool yang dilaporkan CLI:
+Kalau dialognya tidak dijawab dalam 60 detik, JARVIS mati, atau tab Chrome
+tertutup — jawabannya otomatis **tolak**. Rem yang macet harus macet dalam
+keadaan mengerem.
 
-```
-Edit, Glob, Grep, Read, Write
-```
+### Yang perlu Anda waspadai
 
-Untuk menjalankan test atau git, ketik sendiri di terminal.
+Claude Code **mengingat keputusan per perintah**. Sekali Anda izinkan
+`rm data-lama.txt`, perintah yang sama persis tidak ditanya lagi di sesi itu.
 
-Alasan lengkapnya ada di
-[spesifikasi bagian 5.6](docs/superpowers/specs/2026-09-02-jarvis-voice-coding-assistant-design.md).
+Dan kelelahan approval itu nyata: kalau terlalu sering ditanya, Anda akan
+mengklik "izinkan" tanpa membaca. Saat itu terjadi, remnya sudah tidak
+berfungsi. Kalau mulai terasa begitu, **persempit aksesnya** — jangan tambah
+aturan otomatis-izinkan.
+
+Aturan lengkapnya ada di `jarvis/permissions.py`, dan itu keputusan JARVIS
+sendiri — bukan Claude Code.
 
 ## Pengaturan
 

@@ -295,6 +295,70 @@
     display: flex; justify-content: space-between; gap: 1rem;
   }
 
+  /* ---------- dialog izin ---------- */
+  /* Menutupi seluruh halaman: ini keputusan yang harus dibaca, bukan
+     pemberitahuan yang bisa dilewati sambil lalu. */
+
+  #tirai {
+    position: fixed; inset: 0;
+    background: rgba(10, 9, 6, .86);
+    backdrop-filter: blur(3px);
+    display: none; place-items: center;
+    padding: 1.5rem;
+    z-index: 50;
+  }
+  #tirai.tampil { display: grid; }
+
+  .kartu {
+    width: 100%; max-width: 460px;
+    background: var(--raised);
+    border: 1px solid var(--rust);
+    border-radius: 4px;
+    padding: 1.5rem;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .6);
+    animation: naik .25s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  .kartu h2 {
+    margin: 0 0 1rem;
+    font-size: 10px; font-weight: 700;
+    letter-spacing: .22em; text-transform: uppercase;
+    color: var(--rust);
+  }
+  .aksi {
+    background: var(--sunk);
+    border: 1px solid var(--rule); border-radius: 3px;
+    padding: .8rem .9rem;
+    font-family: var(--mono); font-size: 12.5px;
+    color: var(--bone);
+    word-break: break-all; white-space: pre-wrap;
+    max-height: 30vh; overflow-y: auto;
+  }
+  .dari {
+    margin-top: .9rem;
+    font-size: 11px; color: var(--dim);
+  }
+  .dari b { color: var(--bone); font-weight: 600; }
+  .tombol-baris {
+    display: grid; grid-template-columns: 1fr 1fr; gap: .7rem;
+    margin-top: 1.4rem;
+  }
+  .pilih {
+    padding: .8rem 1rem; border-radius: 3px; cursor: pointer;
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    letter-spacing: .16em; text-transform: uppercase;
+    border: 1px solid var(--rule);
+    background: transparent; color: var(--dim);
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .pilih:hover { color: var(--bone); border-color: var(--dim); }
+  .pilih.ya { border-color: var(--sage); color: var(--sage); }
+  .pilih.ya:hover { background: var(--sage); color: var(--panel); }
+  .pilih:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .sisa {
+    margin-top: .9rem; text-align: center;
+    font-size: 10px; letter-spacing: .12em; color: var(--faint);
+  }
+
   @media (max-width: 520px) {
     .panel { padding: 1.2rem 1.2rem 1.6rem; }
     .tombol { width: 108px; height: 108px; }
@@ -344,6 +408,20 @@
     <span id="kaki">—</span>
     <span id="jam"></span>
   </footer>
+</div>
+
+<div id="tirai">
+  <div class="kartu" role="alertdialog" aria-modal="true"
+       aria-labelledby="izinJudul">
+    <h2 id="izinJudul">Minta izin</h2>
+    <div class="aksi" id="izinAksi"></div>
+    <div class="dari">Tool: <b id="izinTool"></b></div>
+    <div class="tombol-baris">
+      <button class="pilih" id="izinTidak">Tolak</button>
+      <button class="pilih ya" id="izinYa">Izinkan</button>
+    </div>
+    <div class="sisa" id="izinSisa"></div>
+  </div>
 </div>
 
 <script>
@@ -486,6 +564,55 @@
     aliran.scrollTop = aliran.scrollHeight;
   }
 
+  /* ---------- dialog izin ---------- */
+  /* Diam berarti tolak: kalau tidak dijawab, JARVIS sendiri yang menutupnya
+     dan menolak. Hitungan mundur ditampilkan supaya itu tidak mengagetkan. */
+  const tirai   = document.getElementById('tirai');
+  const izinAksi = document.getElementById('izinAksi');
+  const izinTool = document.getElementById('izinTool');
+  const izinSisa = document.getElementById('izinSisa');
+  let izinId = null, izinHitung = null;
+
+  function tanyakan(minta) {
+    izinId = minta.id;
+    izinAksi.textContent = minta.keterangan;
+    izinTool.textContent = minta.tool;
+    tirai.classList.add('tampil');
+    document.getElementById('izinTidak').focus();
+
+    let sisa = 60;
+    izinSisa.textContent = `menolak sendiri dalam ${sisa} detik`;
+    clearInterval(izinHitung);
+    izinHitung = setInterval(() => {
+      sisa -= 1;
+      izinSisa.textContent = sisa > 0
+        ? `menolak sendiri dalam ${sisa} detik`
+        : 'waktu habis';
+      if (sisa <= 0) clearInterval(izinHitung);
+    }, 1000);
+  }
+
+  function tutupIzin() {
+    tirai.classList.remove('tampil');
+    clearInterval(izinHitung);
+    izinId = null;
+  }
+
+  function jawabIzin(boleh) {
+    if (izinId === null) return;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ izin_jawab: { id: izinId, boleh } }));
+    }
+    tutupIzin();
+  }
+
+  document.getElementById('izinYa').onclick = () => jawabIzin(true);
+  document.getElementById('izinTidak').onclick = () => jawabIzin(false);
+  document.addEventListener('keydown', (e) => {
+    if (izinId === null) return;
+    if (e.key === 'Escape') jawabIzin(false);
+  });
+
   /* ---------- suara balasan ---------- */
   /* Audio dibuat di Python oleh edge-tts lalu dikirim sebagai data URI.
      Browser yang memutarnya: pemutar PowerShell terbukti tidak andal —
@@ -534,6 +661,8 @@
 
       if (d.perintah === 'dengar') { dengar(d.bahasa || BAHASA); return; }
       if (d.suara) bunyikan(d.suara);
+      if (d.izin) tanyakan(d.izin);
+      if (d.izin_tutup) tutupIzin();
       if (d.keadaan) keadaan(d.keadaan, d.status);
       if (d.ucapan)  { tumbuhAktif = null; giliran('anda', d.ucapan, 'ucapan'); }
       if (d.berpikir !== undefined) berpikir(d.berpikir);

@@ -1,58 +1,125 @@
 from pathlib import Path
 
+import pytest
+
 from jarvis.agent import TOOL_DIPAKAI
-from jarvis.permissions import PENOLAKAN_RAMAH, daftar_tool
+from jarvis.permissions import Keputusan, jelaskan, periksa
 
 PROYEK = Path("C:/Users/ASUS/JARVIS")
 
 
-def test_tool_baca_ada_di_daftar():
-    d = daftar_tool(PROYEK)
-    for tool in ("Read", "Grep", "Glob"):
-        assert tool in d
+# ---------- yang boleh jalan tanpa bertanya ----------
+
+@pytest.mark.parametrize("tool,args", [
+    ("Read", {"file_path": "C:/Users/ASUS/JARVIS/main.py"}),
+    ("Read", {"file_path": "C:/Users/ASUS/Documents/catatan.txt"}),  # di luar proyek
+    ("Read", {"file_path": "D:/arsip/laporan.pdf"}),                 # drive lain
+    ("Grep", {"pattern": "def "}),
+    ("Glob", {"pattern": "**/*.py"}),
+])
+def test_membaca_bebas_di_mana_pun(tool, args):
+    assert periksa(tool, args, PROYEK) is Keputusan.IZINKAN
 
 
-def test_menulis_dibatasi_ke_folder_proyek():
-    d = daftar_tool(PROYEK)
-    tulis = [t for t in d if t.startswith(("Edit(", "Write("))]
-    assert tulis, "Edit dan Write harus ada, dengan batasan path"
-    for t in tulis:
-        assert "C:/Users/ASUS/JARVIS" in t
+@pytest.mark.parametrize("berkas", [
+    "C:/Users/ASUS/JARVIS/jarvis/ui.py",
+    "C:/Users/ASUS/JARVIS/sub/folder/baru.txt",
+    "catatan.md",                                    # relatif = dalam proyek
+])
+def test_menulis_di_dalam_proyek_bebas(berkas):
+    assert periksa("Write", {"file_path": berkas}, PROYEK) is Keputusan.IZINKAN
+    assert periksa("Edit", {"file_path": berkas}, PROYEK) is Keputusan.IZINKAN
 
 
-def test_tool_menulis_tanpa_batas_tidak_ada():
-    d = daftar_tool(PROYEK)
-    assert "Edit" not in d      # bentuk polos = boleh menulis di mana saja
-    assert "Write" not in d
+@pytest.mark.parametrize("perintah", [
+    "git status", "git diff", "git log --oneline", "git branch",
+    "ls -la", "dir", "pytest -q", "npm run build",
+    "node --version", "python --version",
+])
+def test_perintah_tidak_merusak_bebas(perintah):
+    assert periksa("Bash", {"command": perintah}, PROYEK) is Keputusan.IZINKAN
 
 
-def test_bash_tidak_diberikan_ke_agent():
-    # Ini batas yang bisa JARVIS jamin sendiri. Daftar putih Bash(...) terbukti
-    # tidak menahan (echo lolos), jadi Bash dicabut sepenuhnya dari --tools.
-    assert "Bash" not in TOOL_DIPAKAI
-    assert "PowerShell" not in TOOL_DIPAKAI
-    assert not any(t.startswith("Bash") for t in daftar_tool(PROYEK))
+# ---------- yang harus ditanyakan ----------
+
+@pytest.mark.parametrize("berkas", [
+    "C:/Users/ASUS/Documents/punya-orang.txt",
+    "C:/Windows/System32/penting.dll",
+    "C:/Users/ASUS/.claude/settings.json",
+])
+def test_menulis_di_luar_proyek_ditanya(berkas):
+    assert periksa("Write", {"file_path": berkas}, PROYEK) is Keputusan.TANYA
+    assert periksa("Edit", {"file_path": berkas}, PROYEK) is Keputusan.TANYA
 
 
-def test_tool_jaringan_tidak_diberikan():
+@pytest.mark.parametrize("perintah", [
+    "rm -rf build",
+    "del catatan.txt",
+    "Remove-Item -Recurse data",
+    "git push origin main",
+    "git reset --hard HEAD~1",
+    "git clean -fd",
+    "npm install lodash",
+    "pip install requests",
+    "curl -X POST https://contoh.com",
+    "wget https://contoh.com/x.sh",
+    "shutdown /s",
+    "echo halo",                        # tidak dikenal = ditanya
+    "python bikin_sesuatu.py",          # menjalankan kode = ditanya
+])
+def test_perintah_berisiko_ditanya(perintah):
+    assert periksa("Bash", {"command": perintah}, PROYEK) is Keputusan.TANYA
+
+
+def test_perintah_gabungan_ikut_bagian_paling_berbahaya():
+    assert periksa("Bash", {"command": "git status && rm -rf build"},
+                   PROYEK) is Keputusan.TANYA
+    assert periksa("Bash", {"command": "ls; git push"},
+                   PROYEK) is Keputusan.TANYA
+    assert periksa("Bash", {"command": "git log | grep rahasia"},
+                   PROYEK) is Keputusan.TANYA
+
+
+def test_tool_tak_dikenal_ditanya():
+    assert periksa("ToolAsing", {}, PROYEK) is Keputusan.TANYA
+
+
+def test_tool_jaringan_ditanya():
     for tool in ("WebFetch", "WebSearch"):
-        assert tool not in TOOL_DIPAKAI
+        assert periksa(tool, {"url": "https://contoh.com"},
+                       PROYEK) is Keputusan.TANYA
 
 
-def test_perintah_berbahaya_tidak_ada_di_daftar():
-    gabung = " ".join(daftar_tool(PROYEK)).lower()
-    for bahaya in ("rm ", "git push", "reset --hard", "git clean",
-                   "npm install", "pip install", "curl", "wget"):
-        assert bahaya not in gabung, f"'{bahaya}' tidak boleh ada di daftar putih"
+def test_path_aneh_ditanya_bukan_diizinkan():
+    """Path yang tidak bisa diurai jangan dianggap aman."""
+    assert periksa("Write", {"file_path": "\x00tidak/valid"},
+                   PROYEK) is Keputusan.TANYA
 
 
-def test_setiap_tool_terlarang_punya_pesan_penolakan():
-    for tool in ("Bash", "Write", "Edit"):
-        assert tool in PENOLAKAN_RAMAH
-        assert PENOLAKAN_RAMAH[tool].strip()
+# ---------- keterangan untuk dialog ----------
+
+def test_keterangan_perintah_menampilkan_perintah_persis():
+    k = jelaskan("Bash", {"command": "rm -rf build"})
+    assert "rm -rf build" in k
 
 
-def test_daftar_berubah_mengikuti_proyek_aktif():
-    lain = Path("C:/Users/ASUS/EMS")
-    assert any("C:/Users/ASUS/EMS" in t for t in daftar_tool(lain))
-    assert not any("C:/Users/ASUS/JARVIS" in t for t in daftar_tool(lain))
+def test_keterangan_tulis_menampilkan_path():
+    k = jelaskan("Write", {"file_path": "C:/Users/ASUS/Documents/x.txt"})
+    assert "C:/Users/ASUS/Documents/x.txt" in k
+
+
+def test_keterangan_selalu_ada_isinya():
+    assert jelaskan("ToolAsing", {}).strip()
+
+
+# ---------- tool yang diberikan ke agent ----------
+
+def test_bash_sekarang_diberikan():
+    # Dulu dicabut karena batasnya tidak bisa dijamin. Sekarang hook yang
+    # menjaganya, dan keputusannya milik JARVIS.
+    assert "Bash" in TOOL_DIPAKAI
+
+
+def test_tool_baca_dan_tulis_diberikan():
+    for t in ("Read", "Edit", "Write", "Glob", "Grep"):
+        assert t in TOOL_DIPAKAI

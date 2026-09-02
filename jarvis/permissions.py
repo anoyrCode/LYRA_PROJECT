@@ -1,44 +1,98 @@
-"""Menyusun daftar tool yang boleh dipakai lewat suara.
+"""Memutuskan aksi mana yang boleh jalan langsung dan mana yang harus ditanya.
 
-Model keamanannya adalah daftar putih, bukan gerbang tanya-jawab. Pengujian
-2026-09-02 membuktikan CLI menolak aksi tanpa izin alih-alih menanyakannya
-(lihat spikes/HASIL.md), jadi tidak ada tombol "izinkan" yang bisa dibangun.
+Keputusan ini milik JARVIS, bukan Claude Code, dan ditegakkan lewat hook
+PreToolUse. Ini memperbaiki kelemahan rancangan sebelumnya: dulu batasnya
+ditentukan Claude Code, dan perintah seperti `echo` lolos tanpa bisa dicegah
+(lihat spikes/HASIL.md).
 
-Bash sengaja TIDAK ADA di sini. Pengujian membuktikan pola Bash(...) tidak
-menahan apa pun yang bisa JARVIS jamin: `echo` tetap jalan meski tidak ada di
-daftar, karena yang menentukan adalah penilaian risiko bawaan Claude Code.
-Batas yang tidak bisa kita jamin bukan batas. Dengan Bash dicabut dari
---tools, agent secara harfiah tidak punya cara menjalankan perintah shell —
-dan itu bisa dibuktikan.
-
-Konsekuensinya jujur: menjalankan test atau git lewat suara tidak tersedia di
-v1. Pengguna mengetiknya sendiri di terminal.
+Prinsipnya konservatif: apa pun yang tidak jelas aman, ditanyakan. Daftar yang
+bebas sengaja sempit — menambah satu pola di situ menambah permukaan serangan
+salah-dengar, dan perintah suara memang sering salah dengar.
 """
 from __future__ import annotations
 
+import enum
+import re
 from pathlib import Path
 
-# Tool baca — tidak bisa merusak apa pun.
-TOOL_BACA = ["Read", "Grep", "Glob", "NotebookRead"]
 
-# Diucapkan saat agent menabrak batas, supaya pengguna tahu kenapa gagal
-# alih-alih mengira JARVIS rusak.
-PENOLAKAN_RAMAH = {
-    "Bash": "Saya tidak bisa menjalankan perintah lewat suara. Silakan ketik sendiri di terminal.",
-    "Write": "Saya cuma boleh menulis di dalam folder proyek yang aktif.",
-    "Edit": "Saya cuma boleh mengubah berkas di dalam folder proyek yang aktif.",
-    "WebFetch": "Akses jaringan tidak diizinkan lewat suara.",
-    "WebSearch": "Pencarian web tidak diizinkan lewat suara.",
-}
+class Keputusan(enum.Enum):
+    IZINKAN = "izinkan"
+    TANYA = "tanya"
 
 
-def daftar_tool(proyek: Path) -> list[str]:
-    """Susun nilai untuk --allowedTools, dibatasi ke folder proyek aktif."""
-    akar = Path(proyek).as_posix()
-    daftar = list(TOOL_BACA)
-    # Bentuk berkurung membatasi path; bentuk polos ("Edit") akan
-    # mengizinkan penulisan di mana saja — jangan pernah dipakai.
-    # Batasan path ini TERBUKTI bekerja: penulisan di luar proyek ditolak.
-    daftar.append(f"Edit({akar}/**)")
-    daftar.append(f"Write({akar}/**)")
-    return daftar
+# Tool yang hanya membaca — tidak bisa merusak apa pun, jadi bebas di mana pun.
+TOOL_BACA = {"Read", "Grep", "Glob", "NotebookRead"}
+
+# Tool yang menulis — bebas hanya di dalam folder proyek aktif.
+TOOL_TULIS = {"Write", "Edit", "NotebookEdit", "MultiEdit"}
+
+# Perintah shell yang tidak mengubah apa pun. Hanya awalan persis ini yang
+# bebas; sisanya ditanyakan.
+PERINTAH_BEBAS = (
+    "git status", "git diff", "git log", "git branch", "git show",
+    "git remote -v", "git stash list",
+    "ls", "dir", "pwd", "cd ", "cat ", "type ",
+    "pytest", "python -m pytest",
+    "npm run", "pnpm run", "yarn run",
+    "node --version", "npm --version", "python --version", "git --version",
+)
+
+# Pemisah perintah: kalau ada, tiap bagian diperiksa sendiri-sendiri supaya
+# "git status && rm -rf build" tidak lolos hanya karena diawali git status.
+_PEMISAH = re.compile(r"&&|\|\||[;|]")
+
+
+def _di_dalam(path_teks: str, proyek: Path) -> bool:
+    """True kalau path berada di dalam folder proyek aktif."""
+    # Path relatif digabung ke folder proyek, jadi karakter aneh bisa lolos
+    # dianggap "di dalam". Tolak lebih dulu apa pun yang mencurigakan.
+    if "\x00" in path_teks or not path_teks.strip():
+        return False
+    try:
+        sasaran = Path(path_teks)
+        if not sasaran.is_absolute():
+            sasaran = proyek / sasaran
+        return sasaran.resolve().is_relative_to(Path(proyek).resolve())
+    except (OSError, ValueError):
+        return False          # tidak bisa diurai = jangan dianggap aman
+
+
+def _bagian_bebas(bagian: str) -> bool:
+    b = bagian.strip().lower()
+    return bool(b) and b.startswith(PERINTAH_BEBAS)
+
+
+def periksa(tool: str, args: dict, proyek: Path) -> Keputusan:
+    if tool in TOOL_BACA:
+        return Keputusan.IZINKAN
+
+    if tool in TOOL_TULIS:
+        path_teks = args.get("file_path") or args.get("path") or ""
+        if path_teks and _di_dalam(path_teks, proyek):
+            return Keputusan.IZINKAN
+        return Keputusan.TANYA
+
+    if tool == "Bash":
+        perintah = str(args.get("command", ""))
+        bagian = [b for b in _PEMISAH.split(perintah) if b.strip()]
+        if bagian and all(_bagian_bebas(b) for b in bagian):
+            return Keputusan.IZINKAN
+        return Keputusan.TANYA
+
+    # Apa pun yang tidak dikenal — termasuk WebFetch, WebSearch, Task —
+    # ditanyakan.
+    return Keputusan.TANYA
+
+
+def jelaskan(tool: str, args: dict) -> str:
+    """Susun keterangan singkat untuk dialog. Perintah ditampilkan persis."""
+    if tool == "Bash":
+        return str(args.get("command") or "(perintah tidak diketahui)")
+    berkas = args.get("file_path") or args.get("path")
+    if berkas:
+        return str(berkas)
+    url = args.get("url")
+    if url:
+        return str(url)
+    return str(args) if args else f"(tool {tool})"

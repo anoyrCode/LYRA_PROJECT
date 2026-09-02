@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from jarvis.agent import Otak, ambil_ringkasan, cari_claude, pesan_penolakan
@@ -7,10 +8,12 @@ class KonfigPalsu:
     model = "haiku"
     effort = "medium"
     batas_detik = 60
+    port = 8765
     proyek_aktif = Path("C:/Users/ASUS/JARVIS")
 
-    def __init__(self, berkas_watak=None):
+    def __init__(self, berkas_watak=None, sumber=None):
         self.berkas_watak = berkas_watak
+        self.sumber = sumber or Path("C:/Users/ASUS/JARVIS/config/jarvis.toml")
 
 
 def test_tidak_ada_argumen_yang_mengandung_baris_baru():
@@ -36,8 +39,28 @@ def test_tanpa_berkas_watak_tidak_ada_flagnya():
 
 def test_pengaman_wajib_selalu_terpasang():
     perintah = Otak(KonfigPalsu(None)).susun_perintah()
-    for wajib in ("--restricted", "--permission-mode", "manual", "--allowedTools"):
+    for wajib in ("--restricted", "--allowedTools", "--settings"):
         assert wajib in perintah
+
+
+def test_hook_izin_terpasang():
+    """Hook adalah satu-satunya rem sekarang. Tanpa --settings, semua aksi
+    berbahaya jalan tanpa ditanya."""
+    perintah = Otak(KonfigPalsu(None)).susun_perintah()
+    berkas = Path(perintah[perintah.index("--settings") + 1])
+    isi = json.loads(berkas.read_text(encoding="utf-8"))
+    hook = isi["hooks"]["PreToolUse"][0]
+    assert "Bash" in hook["matcher"]
+    assert "Write" in hook["matcher"]
+    assert "hook_izin.py" in hook["hooks"][0]["command"]
+
+
+def test_bypass_permissions_tidak_pernah_dipakai():
+    """bypassPermissions melewati hook sepenuhnya — remnya hilang tanpa tanda
+    apa pun. Terbukti saat pengujian; jangan sampai masuk lagi."""
+    perintah = " ".join(Otak(KonfigPalsu(None)).susun_perintah())
+    assert "bypassPermissions" not in perintah
+    assert "dangerously-skip-permissions" not in perintah
 
 
 def test_effort_dari_konfigurasi_benar_benar_dikirim():
@@ -111,8 +134,7 @@ def test_claude_ditemukan_dan_bisa_dijalankan_windows():
 
 def test_penolakan_dijelaskan_bukan_didiamkan():
     pesan = pesan_penolakan(["Bash"])
-    assert pesan
-    assert "suara" in pesan.lower()
+    assert pesan and "Bash" in pesan
 
 
 def test_tanpa_penolakan_tidak_ada_pesan():
@@ -124,5 +146,4 @@ def test_penolakan_tool_asing_tetap_dijelaskan():
 
 
 def test_penolakan_ganda_tidak_diulang():
-    pesan = pesan_penolakan(["Bash", "Bash", "Bash"])
-    assert pesan.count("Silakan ketik sendiri") == 1
+    assert pesan_penolakan(["Bash", "Bash", "Bash"]).count("Bash") == 1
