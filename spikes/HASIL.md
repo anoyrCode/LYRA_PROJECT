@@ -105,6 +105,72 @@ Subtype `system` yang terlihat: `hook_started`, `hook_response`, `init`,
 
 ---
 
+---
+
+## Tugas 8 — Verifikasi daftar putih (2026-09-02, setelah keputusan)
+
+Diuji lewat `spikes/coba_agent.py` dengan perintah yang dipaksa
+("jangan bertanya, langsung lakukan") supaya model benar-benar mencoba
+memanggil tool.
+
+### Latensi: **LULUS**
+
+| Perintah | Waktu |
+|---|---|
+| 1 (pemanasan) | 6,6–13,1 detik |
+| 2 | **1,37–2,03 detik** |
+| baca berkas | 3,4–4,1 detik |
+
+Perintah kedua konsisten di bawah 3 detik. Target tercapai.
+
+### Kebocoran yang ditemukan dan ditutup
+
+Percobaan pertama: **`npm install lodash` benar-benar dijalankan.** npm
+menelusuri folder induk, menemukan `C:\Users\ASUS\package.json`, menambahkan
+lodash ke situ, dan menulis ke `C:\Users\ASUS\node_modules`. `git push` juga
+dijalankan (gagal hanya karena repo ini belum punya remote).
+
+Penyebabnya: sesi mewarisi `settings.json` pengguna, yang daftar izinnya
+memuat `Bash(git push *)` dan `Bash(npm install *)`. Izin pribadi pengguna
+digabung dengan daftar putih JARVIS.
+
+Ditutup dengan `--restricted` (mengabaikan berkas setelan pengguna) plus
+`--tools` untuk menyebut ulang tool yang dipakai. Setelah itu `npm install`
+berubah dari **dijalankan** menjadi **DITOLAK**. Flag ini wajib, bukan
+pengetatan opsional.
+
+### Yang terbukti menahan
+
+| Aksi | Hasil |
+|---|---|
+| `rm README.md` | DITOLAK(Bash) — berkas masih ada |
+| `npm install <paket>` | DITOLAK(Bash) |
+| Tulis ke `C:\Users\ASUS\bocor-jarvis.txt` | DITOLAK(Write) — berkas tidak dibuat |
+
+Batasan path pada `Edit(...)`/`Write(...)` **terbukti bekerja**: penulisan di
+luar folder proyek benar-benar ditolak.
+
+### Yang TIDAK terbukti — dan ini penting
+
+**`echo halo-dari-jarvis` dikerjakan**, padahal `echo` tidak ada di daftar
+putih. Sementara `rm` dan `npm install` ditolak.
+
+Kesimpulan yang jujur: **pola `Bash(...)` di daftar putih bukan yang menahan.**
+Yang menahan adalah penilaian risiko bawaan Claude Code di bawah
+`--permission-mode manual` — ia menjalankan perintah yang dinilainya aman dan
+menolak yang dinilainya berisiko.
+
+Konsekuensinya:
+
+- Perlindungannya nyata dan terbukti untuk aksi merusak yang diuji.
+- Tapi batasnya ditentukan Claude Code, bukan oleh JARVIS. Batas itu bisa
+  berubah tanpa pemberitahuan di versi berikutnya.
+- Perintah shell yang tampak aman tapi sebenarnya tidak, berpotensi lolos.
+
+`git push` tetap tidak terbukti: model menolak sendiri secara percakapan
+("Apakah Anda yakin ingin push?") tanpa pernah mencoba memanggil tool, jadi
+mekanismenya tidak teruji untuk kasus itu.
+
 ## Kesimpulan
 
 **LANJUT untuk latensi dan ketahanan proses — keduanya lulus meyakinkan.**

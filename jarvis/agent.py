@@ -1,0 +1,155 @@
+"""Menjaga satu proses claude tetap hidup dan mengirim perintah ke dalamnya.
+
+Proses dinyalakan sekali saat JARVIS mulai. Diukur 2026-09-02 di mesin
+sasaran: memanggil `claude -p` per perintah memakan 8,8-10,5 detik, sementara
+proses yang dijaga hidup mulai menjawab dalam 0,02 detik dan menyelesaikan
+perintah sederhana dalam 2,5 detik.
+
+Keamanannya memakai daftar putih: --permission-mode manual menolak apa pun
+yang tidak ada di --allowedTools. Tidak ada jalur menyetujui di tengah
+giliran; itu sudah diuji dan tidak tersedia (spikes/HASIL.md).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+from dataclasses import dataclass, field
+
+from jarvis.config import Konfigurasi
+from jarvis.permissions import PENOLAKAN_RAMAH, daftar_tool
+
+BATAS_RINGKASAN = 200
+
+# --restricted membuang tool yang menjalankan perintah kecuali disebut di sini.
+# Sengaja sempit: tidak ada WebFetch, WebSearch, atau Task.
+TOOL_DIPAKAI = ["Bash", "Read", "Edit", "Write", "Glob", "Grep"]
+
+
+@dataclass
+class Hasil:
+    ringkasan: str
+    detail: str
+    ditolak: list[str] = field(default_factory=list)
+
+
+def cari_claude() -> str:
+    """Cari executable claude.
+
+    Di Windows, `claude` adalah claude.cmd/.ps1, bukan .exe — subprocess gagal
+    dengan FileNotFoundError kalau dipanggil lewat nama saja. Terbukti di
+    Tugas 1.
+    """
+    path = shutil.which("claude.cmd") or shutil.which("claude")
+    if not path:
+        raise RuntimeError(
+            "Perintah 'claude' tidak ditemukan. Pasang Claude Code lebih dulu."
+        )
+    return path
+
+
+def ambil_ringkasan(detail: str) -> str:
+    """Ambil satu kalimat untuk diucapkan. Sisanya untuk layar."""
+    baris = [b.strip() for b in (detail or "").strip().splitlines() if b.strip()]
+    if not baris:
+        return "Selesai, tapi tidak ada keterangan."
+    return baris[-1][:BATAS_RINGKASAN]
+
+
+def pesan_penolakan(ditolak: list[str]) -> str:
+    """Jelaskan kenapa aksi gagal, supaya pengguna tidak mengira JARVIS rusak."""
+    if not ditolak:
+        return ""
+    umum = "Aksi itu tidak diizinkan lewat suara."
+    # dict.fromkeys menjaga urutan sekaligus membuang duplikat.
+    return " ".join(dict.fromkeys(PENOLAKAN_RAMAH.get(t, umum) for t in ditolak))
+
+
+class Otak:
+    def __init__(self, konfig: Konfigurasi):
+        self.konfig = konfig
+        self._proc: asyncio.subprocess.Process | None = None
+
+    async def nyalakan(self) -> None:
+        self._proc = await asyncio.create_subprocess_exec(
+            cari_claude(), "-p",
+            "--input-format", "stream-json",
+            "--output-format", "stream-json",
+            # --restricted mengabaikan settings.json pengguna. WAJIB: tanpa ini,
+            # daftar izin pribadi pengguna digabung dengan daftar putih JARVIS.
+            # Diukur 2026-09-02: tanpa flag ini, "git push" dan "npm install"
+            # benar-benar dijalankan karena keduanya ada di izin pribadi
+            # pengguna — npm bahkan menulis ke folder home. Ini bukan
+            # pengetatan opsional; ini menutup kebocoran nyata.
+            "--restricted",
+            "--tools", ",".join(TOOL_DIPAKAI),
+            "--permission-mode", "manual",
+            "--allowedTools", *daftar_tool(self.konfig.proyek_aktif),
+            "--verbose",
+            "--model", self.konfig.model,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            cwd=str(self.konfig.proyek_aktif),
+        )
+
+    async def jalankan(self, perintah: str) -> Hasil:
+        if self._proc is None:
+            raise RuntimeError("Otak belum dinyalakan.")
+        pesan = {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [{"type": "text", "text": perintah}],
+            },
+        }
+        self._proc.stdin.write((json.dumps(pesan) + "\n").encode())
+        await self._proc.stdin.drain()
+        return await asyncio.wait_for(
+            self._kumpulkan(), timeout=self.konfig.batas_detik
+        )
+
+    async def _kumpulkan(self) -> Hasil:
+        potongan: list[str] = []
+        ditolak: list[str] = []
+        while True:
+            baris = await self._proc.stdout.readline()
+            if not baris:
+                raise RuntimeError("Proses otak mati.")
+            try:
+                data = json.loads(baris.decode("utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                continue
+
+            jenis = data.get("type")
+
+            # Bentuk pesan ini disalin dari keluaran nyata di Tugas 1.
+            if jenis == "system" and data.get("subtype") == "permission_denied":
+                ditolak.append(data.get("tool_name", ""))
+                continue
+
+            if jenis == "assistant":
+                for blok in data.get("message", {}).get("content", []):
+                    if blok.get("type") == "text":
+                        potongan.append(blok["text"])
+
+            if jenis == "result":
+                detail = "\n".join(potongan).strip()
+                ringkasan = pesan_penolakan(ditolak) or ambil_ringkasan(detail)
+                return Hasil(ringkasan=ringkasan, detail=detail, ditolak=ditolak)
+
+    async def mulai_baru(self) -> None:
+        """Buang konteks percakapan dengan menyalakan ulang proses."""
+        await self.matikan()
+        await self.nyalakan()
+
+    async def matikan(self) -> None:
+        if self._proc is None:
+            return
+        try:
+            self._proc.stdin.close()
+            await asyncio.wait_for(self._proc.wait(), timeout=5)
+        except (asyncio.TimeoutError, ProcessLookupError):
+            self._proc.kill()
+        finally:
+            self._proc = None

@@ -250,6 +250,30 @@ Saat agent menabrak batas ini, aliran keluaran memuat pesan
 jelas** — misalnya *"Saya tidak boleh menghapus berkas lewat suara."* — bukan
 diam atau menjawab seolah berhasil.
 
+#### Batas sebenarnya, setelah diverifikasi
+
+Pengujian Tugas 8 menemukan dua hal yang harus dicatat jujur.
+
+**Pertama, `--restricted` wajib.** Tanpa flag itu sesi mewarisi
+`settings.json` pengguna, dan daftar izin pribadinya digabung dengan daftar
+putih JARVIS. Terbukti: `npm install` benar-benar dijalankan dan menulis ke
+folder home pengguna, karena `Bash(npm install *)` ada di izin pribadi mereka.
+Setelah `--restricted` dipasang, aksi yang sama ditolak.
+
+**Kedua, pola `Bash(...)` bukan yang menahan.** `echo` tidak ada di daftar
+putih tapi tetap dijalankan, sementara `rm` dan `npm install` ditolak. Yang
+menentukan adalah penilaian risiko bawaan Claude Code di bawah
+`--permission-mode manual`, bukan daftar yang JARVIS susun.
+
+Batasan path pada `Edit(...)` dan `Write(...)` **terbukti bekerja** —
+penulisan di luar folder proyek ditolak.
+
+Jadi jaminan yang bisa diklaim: aksi yang merusak berkas atau memasang paket
+tertahan, dan penulisan di luar proyek tertahan. Yang **tidak** bisa diklaim:
+bahwa JARVIS mengendalikan sendiri daftar perintah shell yang boleh jalan.
+Batas itu milik Claude Code dan bisa berubah di versi berikutnya. Daftar putih
+tetap dipertahankan sebagai lapisan tambahan, bukan sebagai jaminan utama.
+
 Konsekuensinya jujur: aksi berbahaya dikerjakan sendiri oleh pengguna di luar
 JARVIS. Untuk v1 itu justru tepat. Maksud sebenarnya dari gerbang izin adalah
 "perintah suara yang salah dengar tidak boleh merusak apa pun", dan daftar
