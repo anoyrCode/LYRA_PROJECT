@@ -1,0 +1,85 @@
+from pathlib import Path
+
+import pytest
+
+from jarvis.config import muat, periksa_api_key
+
+ISI = """
+[hotkey]
+kombinasi = "<ctrl>+<alt>+<space>"
+
+[otak]
+model = "sonnet"
+effort = "medium"
+batas_detik = 60
+
+[telinga]
+port = 8765
+bahasa = "id-ID"
+
+[suara]
+nama = "id-ID-ArdiNeural"
+
+[sesi]
+menit_kedaluwarsa = 15
+
+[proyek]
+aktif = "C:/Users/ASUS/JARVIS"
+daftar = ["C:/Users/ASUS/JARVIS"]
+"""
+
+
+@pytest.fixture
+def berkas(tmp_path):
+    p = tmp_path / "jarvis.toml"
+    p.write_text(ISI, encoding="utf-8")
+    return p
+
+
+def test_membaca_nilai_dasar(berkas):
+    k = muat(berkas)
+    assert k.model == "sonnet"
+    assert k.port == 8765
+    assert k.menit_kedaluwarsa == 15
+    assert k.proyek_aktif == Path("C:/Users/ASUS/JARVIS")
+
+
+def test_ganti_proyek_aktif_tersimpan(berkas, tmp_path):
+    k = muat(berkas)
+    baru = tmp_path / "proyek-lain"
+    baru.mkdir()
+    k.set_proyek_aktif(baru)
+    assert muat(berkas).proyek_aktif == baru
+
+
+def test_ganti_ke_folder_tak_ada_ditolak(berkas, tmp_path):
+    k = muat(berkas)
+    with pytest.raises(ValueError):
+        k.set_proyek_aktif(tmp_path / "tidak-ada")
+
+
+def test_menyimpan_tidak_merusak_nilai_lain(berkas, tmp_path):
+    k = muat(berkas)
+    baru = tmp_path / "proyek-lain"
+    baru.mkdir()
+    k.set_proyek_aktif(baru)
+    ulang = muat(berkas)
+    assert ulang.kombinasi == "<ctrl>+<alt>+<space>"
+    assert ulang.model == "sonnet"
+    assert ulang.suara == "id-ID-ArdiNeural"
+    assert ulang.batas_detik == 60
+
+
+def test_api_key_terpasang_memberi_peringatan(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-contoh")
+    assert periksa_api_key() is not None
+
+
+def test_tanpa_api_key_tidak_ada_peringatan(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert periksa_api_key() is None
+
+
+def test_api_key_kosong_dianggap_tidak_ada(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    assert periksa_api_key() is None

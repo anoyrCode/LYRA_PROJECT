@@ -1,0 +1,89 @@
+"""Membaca konfigurasi dan mengelola proyek aktif."""
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class Konfigurasi:
+    sumber: Path
+    kombinasi: str
+    model: str
+    effort: str
+    batas_detik: int
+    port: int
+    bahasa: str
+    suara: str
+    menit_kedaluwarsa: int
+    proyek_aktif: Path
+    daftar_proyek: list[Path] = field(default_factory=list)
+
+    def set_proyek_aktif(self, path: Path) -> None:
+        """Ganti proyek aktif dan simpan ke berkas konfigurasi."""
+        path = Path(path)
+        if not path.is_dir():
+            raise ValueError(f"Folder tidak ada: {path}")
+        self.proyek_aktif = path
+        self._simpan()
+
+    def _simpan(self) -> None:
+        # Ditulis manual karena pustaka standar tidak bisa menulis TOML.
+        daftar = ", ".join(f'"{p.as_posix()}"' for p in self.daftar_proyek)
+        isi = f"""[hotkey]
+kombinasi = "{self.kombinasi}"
+
+[otak]
+model = "{self.model}"
+effort = "{self.effort}"
+batas_detik = {self.batas_detik}
+
+[telinga]
+port = {self.port}
+bahasa = "{self.bahasa}"
+
+[suara]
+nama = "{self.suara}"
+
+[sesi]
+menit_kedaluwarsa = {self.menit_kedaluwarsa}
+
+[proyek]
+aktif = "{self.proyek_aktif.as_posix()}"
+daftar = [{daftar}]
+"""
+        self.sumber.write_text(isi, encoding="utf-8")
+
+
+def muat(path: Path) -> Konfigurasi:
+    data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    return Konfigurasi(
+        sumber=Path(path),
+        kombinasi=data["hotkey"]["kombinasi"],
+        model=data["otak"]["model"],
+        effort=data["otak"]["effort"],
+        batas_detik=data["otak"]["batas_detik"],
+        port=data["telinga"]["port"],
+        bahasa=data["telinga"]["bahasa"],
+        suara=data["suara"]["nama"],
+        menit_kedaluwarsa=data["sesi"]["menit_kedaluwarsa"],
+        proyek_aktif=Path(data["proyek"]["aktif"]),
+        daftar_proyek=[Path(p) for p in data["proyek"]["daftar"]],
+    )
+
+
+def periksa_api_key() -> str | None:
+    """Kembalikan peringatan kalau ANTHROPIC_API_KEY terpasang.
+
+    Kunci API diam-diam menang atas login langganan, sehingga pemakaian
+    berubah jadi tagihan pay-per-token tanpa pemberitahuan.
+    """
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return (
+            "ANTHROPIC_API_KEY terpasang di lingkungan ini. Kunci itu akan "
+            "menimpa login langganan Anda dan JARVIS akan menagih kredit API. "
+            "Hapus variabel itu lalu jalankan ulang."
+        )
+    return None
