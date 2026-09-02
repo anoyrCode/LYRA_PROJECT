@@ -153,6 +153,21 @@ mengambil dari kuota langganan. Pemisahan kredit yang sempat diumumkan untuk
 Kebijakan ini bisa berubah. Kalau suatu saat berubah, yang perlu diganti hanya
 setelan model dan sumber otentikasi — batas antar modul sudah menampung itu.
 
+**Otak harus berupa proses yang tetap hidup, bukan dipanggil per perintah.**
+Diukur di mesin pengguna pada 2026-09-02: `claude -p` dengan model Haiku dan
+prompt sepele memakan 8,8–10,5 detik, konsisten pada pemanggilan berulang. Itu
+ongkos menyalakan program, bukan lambatnya model. Sepuluh detik hening setelah
+pengguna selesai bicara membuat alat ini tidak terpakai.
+
+Karena itu JARVIS menyalakan satu proses Claude saat mulai dan menjaganya tetap
+hidup, lalu mengirim tiap perintah lewat jalur yang sudah terbuka. Ongkos
+penyalaan dibayar sekali. CLI mendukung ini lewat `--input-format` dan
+`--output-format stream-json` bersama `--print`, tapi **ini belum diverifikasi
+jalan** dan harus dibuktikan sebelum modul lain dibangun (lihat 8).
+
+Target yang harus dicapai: **di bawah 3 detik** dari pengguna melepas tombol
+sampai agent mulai bekerja.
+
 ### 5.2 Pengenalan suara di dalam Chrome
 
 Web Speech API bawaan Chrome gratis, mendukung `id-ID` dengan baik, dan
@@ -282,9 +297,17 @@ kembali ke keadaan menunggu hotkey.
 
 ## 8. Pengujian
 
-**Uji risiko lebih dulu.** Sebelum modul apa pun dibangun, keandalan Web Speech
-API di tab Chrome yang tidak aktif harus dibuktikan (lihat 5.2). Ini asumsi
-yang paling mungkin runtuh, dan paling mahal kalau baru ketahuan di akhir.
+**Uji dua risiko lebih dulu.** Sebelum modul apa pun dibangun, dua asumsi harus
+dibuktikan. Keduanya sanggup membatalkan seluruh proyek, dan keduanya murah
+diuji sekarang tapi mahal kalau baru ketahuan di akhir.
+
+1. **Otak yang tetap hidup** (lihat 5.1). Apakah satu proses `claude` bisa
+   dijaga hidup dan menerima banyak perintah lewat `stream-json`, dengan
+   jawaban di bawah 3 detik? Kalau tidak bisa, tidak ada asisten suara yang
+   layak dipakai — ini diuji paling pertama.
+2. **Telinga di tab latar belakang** (lihat 5.2). Apakah Web Speech API tetap
+   andal saat tab Chrome tidak sedang aktif? Kalau tidak, jatuh ke jendela
+   Chrome kecil yang selalu di atas, lalu ke Whisper API berbayar.
 
 **Modul terpisah.** `tts` menghasilkan berkas audio tidak kosong.
 `permissions` menerima daftar tool call contoh dan mengembalikan keputusan yang
