@@ -11,12 +11,20 @@ port = 8765
 bahasa = "id-ID"
 
 [suara]
-# id-ID-GadisNeural (wanita) atau id-ID-ArdiNeural (pria).
+# Emma adalah model multilingual terbaru Microsoft — suaranya lebih halus
+# daripada suara Indonesia biasa, dengan sedikit aksen karena model aslinya
+# berbahasa Inggris. Dipilih pengguna setelah membandingkan enam kandidat.
+#
+# Alternatif: en-US-AvaMultilingualNeural (multilingual juga),
+# id-ID-GadisNeural (wanita, Indonesia asli),
+# id-ID-ArdiNeural (pria, Indonesia asli).
+#
 # laju: kecepatan bicara. nada: tinggi suara.
-# Nada makin tinggi terdengar makin muda; +80Hz sudah cukup cempreng.
-nama = "id-ID-GadisNeural"
-laju = "+15%"
-nada = "+55Hz"
+# Nada jangan lebih dari sekitar +30Hz — di atas itu suaranya jadi tipis dan
+# tidak wajar, karena nadanya digeser, bukan dibentuk ulang.
+nama = "en-US-EmmaMultilingualNeural"
+laju = "+10%"
+nada = "+25Hz"
 
 [sesi]
 menit_kedaluwarsa = 15
