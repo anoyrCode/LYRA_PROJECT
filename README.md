@@ -9,17 +9,23 @@ tambahan.**
 
 ## Menjalankan
 
-```powershell
-cd C:\Users\ASUS\JARVIS
-.\.venv\Scripts\Activate.ps1
-python -m jarvis.main
-```
+Klik dua kali **`mulai.bat`**. Jendela hitam yang muncul harus tetap terbuka —
+di situlah JARVIS hidup. Menutupnya berarti mematikan JARVIS.
 
 Lalu buka **http://localhost:8766/** di Chrome dan izinkan mikrofon. Biarkan
-tab itu terbuka — itu telinganya. Alamatnya juga dicetak saat JARVIS menyala.
+tab itu terbuka — itu telinganya.
 
-Tekan **Ctrl+Alt+Space**, ucapkan perintah, lalu tunggu. Hentikan dengan
-Ctrl+C.
+Ada dua cara memberi perintah:
+
+- **Klik bilah "tekan untuk bicara"** di halaman Chrome
+- **Tekan Ctrl+Alt+Spasi** dari mana saja, termasuk saat Chrome tersembunyi
+
+Lewat terminal, kalau lebih suka:
+
+```powershell
+cd C:\Users\ASUS\JARVIS
+.\.venv\Scripts\python.exe -m jarvis.main
+```
 
 ## Yang bisa dilakukan lewat suara
 
