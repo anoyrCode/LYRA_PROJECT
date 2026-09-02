@@ -3,252 +3,216 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JARVIS</title>
 <style>
+  /* JARVIS bukan asisten bercahaya di ruang gelap. Ia mesin transkrip:
+     Anda bicara, ia mencatat, lalu melaporkan. Jadi bentuknya mengikuti
+     kertas log — margin waktu, garis merah, teks yang mencetak masuk. */
+
   :root {
-    --panel:  #17150F;
-    --raised: #201D16;
-    --sunk:   #121009;
-    --rule:   #342E22;
-    --bone:   #EFE7D6;
-    --dim:    #8C8271;
-    --faint:  #4A4335;
-    --amber:  #F0A93C;
-    --sage:   #86A46E;
-    --rust:   #C86242;
+    --kertas:   #E9E7E0;
+    --kertas-2: #E2E0D8;
+    --tinta:    #17191C;
+    --pudar:    #74777C;
+    --samar:    #A9A79F;
+    --garis:    #C8C5BB;
+    --merah:    #A8322A;
 
-    --mono:  "Cascadia Mono", Consolas, ui-monospace, monospace;
-    --serif: "Sitka Heading", "Sitka Text", Georgia, serif;
+    --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
-    --aksen: var(--sage);
+    --margin: 4.5rem;
   }
 
   *, *::before, *::after { box-sizing: border-box; }
 
+  html, body { height: 100%; }
+
   body {
     margin: 0;
-    min-height: 100vh;
-    background:
-      radial-gradient(120% 80% at 50% -10%, #221E15 0%, transparent 60%),
-      var(--panel);
-    color: var(--bone);
+    background: #D5D2C9;
+    color: var(--tinta);
     font-family: var(--mono);
     font-size: 13px;
-    line-height: 1.6;
+    line-height: 1.7;
     -webkit-font-smoothing: antialiased;
-    display: flex;
-    justify-content: center;
+    display: flex; justify-content: center;
   }
 
-  /* Butiran halus supaya panelnya terasa seperti permukaan, bukan bidang datar. */
-  body::before {
-    content: "";
-    position: fixed; inset: 0;
-    pointer-events: none;
-    opacity: .05;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
-
-  .panel {
+  /* Lembar kertas: sedikit terangkat dari mejanya. */
+  .lembar {
     position: relative;
-    width: 100%; max-width: 660px;
-    padding: 1.6rem 2rem 2rem;
+    width: 100%; max-width: 700px;
+    min-height: 100%;
+    background: var(--kertas);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, .07),
+                0 2px 4px rgba(0, 0, 0, .05),
+                0 14px 40px rgba(0, 0, 0, .10);
     display: flex; flex-direction: column;
-    min-height: 100vh;
   }
 
   /* ---------- kepala ---------- */
 
   header {
-    display: flex; align-items: center; gap: .7rem;
-    padding-bottom: 1.2rem;
-    border-bottom: 1px solid var(--rule);
+    display: flex; align-items: baseline; gap: .8rem;
+    padding: 1.4rem var(--margin) 1rem;
+    border-bottom: 1px solid var(--garis);
   }
-  .lampu {
-    width: 8px; height: 8px; border-radius: 50%;
-    background: var(--aksen); flex: none;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--aksen) 20%, transparent),
-                0 0 12px color-mix(in srgb, var(--aksen) 55%, transparent);
-    transition: background .3s, box-shadow .3s;
+  .judul {
+    font-size: 11px; font-weight: 700;
+    letter-spacing: .34em;
   }
-  #keadaan {
-    font-size: 10px; font-weight: 700;
-    letter-spacing: .2em; text-transform: uppercase;
-    color: var(--aksen);
-    transition: color .3s;
+  .sub {
+    font-size: 10px; color: var(--samar);
+    letter-spacing: .1em;
   }
-  .merek {
+  .keadaan {
     margin-left: auto;
-    font-size: 10px; letter-spacing: .3em; color: var(--faint);
-  }
-
-  /* ---------- tombol bicara ---------- */
-
-  .panggung {
-    display: flex; flex-direction: column; align-items: center;
-    padding: 3.2rem 0 2.6rem;
-  }
-
-  .tombol {
-    position: relative;
-    width: 132px; height: 132px;
-    border: 0; border-radius: 50%;
-    cursor: pointer;
-    background:
-      radial-gradient(120% 120% at 32% 26%, #2E2A20 0%, #1B1811 55%, #14120C 100%);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 233, 196, .09),
-      inset 0 -2px 6px rgba(0, 0, 0, .65),
-      0 12px 28px rgba(0, 0, 0, .55),
-      0 0 0 1px var(--rule);
-    display: grid; place-items: center;
-    transition: transform .18s cubic-bezier(.34, 1.4, .64, 1),
-                box-shadow .25s;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .tombol:hover { transform: translateY(-2px); }
-  .tombol:active { transform: translateY(1px) scale(.985); }
-  .tombol:focus-visible {
-    outline: 2px solid var(--amber); outline-offset: 6px;
-  }
-  .tombol[disabled] { cursor: default; opacity: .45; }
-
-  /* Inti tombol: kapsul mikrofon. */
-  .inti {
-    width: 46px; height: 46px; border-radius: 50%;
-    background: radial-gradient(70% 70% at 38% 32%,
-                color-mix(in srgb, var(--aksen) 92%, white 8%),
-                var(--aksen) 60%,
-                color-mix(in srgb, var(--aksen) 70%, black) 100%);
-    box-shadow: 0 0 18px color-mix(in srgb, var(--aksen) 45%, transparent);
-    transition: background .3s, box-shadow .3s, transform .25s;
-  }
-  .dengar .inti { transform: scale(1.06); }
-
-  /* Gelombang keluar saat mendengar — sinyal yang merambat. */
-  .gema {
-    position: absolute; inset: 0; border-radius: 50%;
-    border: 1px solid var(--amber);
-    opacity: 0;
-    pointer-events: none;
-  }
-  .dengar .gema { animation: rambat 1.8s ease-out infinite; }
-  .dengar .gema:nth-of-type(2) { animation-delay: .6s; }
-  .dengar .gema:nth-of-type(3) { animation-delay: 1.2s; }
-
-  @keyframes rambat {
-    0%   { transform: scale(1);    opacity: .55; }
-    100% { transform: scale(1.85); opacity: 0; }
-  }
-
-  /* Denyut lambat saat mengerjakan — beda dari gema, ini bukan sinyal masuk. */
-  .kerja .inti { animation: napas 1.5s ease-in-out infinite; }
-  @keyframes napas {
-    0%, 100% { opacity: .55; }
-    50%      { opacity: 1; }
-  }
-
-  .petunjuk {
-    margin-top: 1.5rem;
+    display: flex; align-items: center; gap: .5rem;
     font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
-    color: var(--dim);
-    text-align: center;
+    color: var(--pudar);
   }
-  .petunjuk kbd {
-    font-family: var(--mono); font-size: 10px;
-    color: var(--bone);
-    border: 1px solid var(--rule); border-radius: 3px;
-    padding: .15rem .4rem;
-    background: var(--raised);
+  /* Lampu persegi, bukan bulat bercahaya — ini panel alat, bukan orb. */
+  .lampu {
+    width: 7px; height: 7px; flex: none;
+    background: var(--samar);
+    transition: background .2s;
+  }
+  .dengar .lampu, .kerja .lampu { background: var(--merah); }
+  .dengar .lampu { animation: kedip 1s steps(1, end) infinite; }
+  @keyframes kedip { 50% { background: var(--kertas-2); } }
+  .dengar .keadaan, .kerja .keadaan { color: var(--merah); }
+
+  /* ---------- pita transkrip ---------- */
+
+  .pita {
+    flex: 1;
+    position: relative;
+    padding: 1.6rem 2rem 2rem var(--margin);
+    overflow-y: auto;
+  }
+  /* Garis margin merah, seperti buku catatan steno. */
+  .pita::before {
+    content: "";
+    position: absolute; top: 0; bottom: 0;
+    left: calc(var(--margin) - 1.5rem);
+    width: 1px; background: var(--merah); opacity: .4;
   }
 
-  /* ---------- jalur sinyal ---------- */
-  /* Bukan hiasan: tiga titik ini adalah alur nyata suara Anda. */
+  .baris {
+    position: relative;
+    padding: .1rem 0;
+    display: flex;
+  }
+  .waktu {
+    position: absolute;
+    left: calc(-1 * var(--margin) + 1rem);
+    width: 3rem;
+    font-size: 10px; color: var(--samar);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    padding-top: .18rem;
+  }
 
-  .jalur {
-    display: grid; grid-template-columns: 1fr 1fr 1fr;
-    border-top: 1px solid var(--rule);
-    border-bottom: 1px solid var(--rule);
+  /* Ucapan Anda: ditandai di margin, ditulis lebih tegas. Perbedaannya
+     lewat struktur, bukan lewat ganti huruf — semuanya keluaran mesin cetak. */
+  .anda { font-weight: 700; margin: .9rem 0 .3rem; }
+  .anda::before {
+    content: "»";
+    position: absolute; left: -1.15rem;
+    color: var(--merah); font-weight: 400;
   }
-  .simpul {
-    padding: .7rem .2rem;
-    text-align: center;
-    font-size: 9px; letter-spacing: .18em; text-transform: uppercase;
-    color: var(--faint);
-    border-right: 1px solid var(--rule);
-    transition: color .3s;
-  }
-  .simpul:last-child { border-right: 0; }
-  .simpul.hidup { color: var(--amber); }
+  .jarvis  { color: var(--tinta); padding-left: 1.1rem; }
+  .catatan { color: var(--pudar); padding-left: 1.1rem; font-size: 12px; }
+  .rusak   { color: var(--merah); padding-left: 1.1rem; }
 
-  /* ---------- percakapan ---------- */
+  .kursor::after {
+    content: "▌";
+    color: var(--merah);
+    animation: kedip-kursor 1.1s steps(1, end) infinite;
+  }
+  @keyframes kedip-kursor { 50% { opacity: 0; } }
 
-  .aliran { flex: 1; padding: 1.6rem 0 1rem; min-height: 120px; }
-
-  .giliran { margin-bottom: 1.5rem; }
-  .siapa {
-    font-size: 9px; letter-spacing: .2em; text-transform: uppercase;
-    color: var(--faint);
-    margin-bottom: .45rem;
-  }
-  /* Ucapan manusia pakai serif; laporan mesin pakai mono. Sekilas pandang
-     sudah jelas siapa yang bicara. */
-  .ucapan {
-    font-family: var(--serif); font-size: 19px; line-height: 1.45;
-    color: var(--bone);
-  }
-  .jawaban {
-    font-family: var(--serif); font-size: 16px; line-height: 1.5;
-    color: color-mix(in srgb, var(--bone) 82%, var(--panel));
-  }
-  .kosong { color: var(--faint); font-family: var(--serif); font-size: 16px; }
-
-  .masuk { animation: naik .45s cubic-bezier(.2, .8, .2, 1) both; }
-  @keyframes naik {
-    from { opacity: 0; transform: translateY(6px); }
-    to   { opacity: 1; transform: none; }
-  }
+  .kosong { color: var(--samar); padding-left: 1.1rem; }
 
   /* ---------- detail ---------- */
 
-  details {
-    border-top: 1px solid var(--rule);
-    padding-top: .9rem;
-  }
+  details { padding: .4rem 2rem 1rem var(--margin); }
   summary {
     cursor: pointer; list-style: none;
-    font-size: 9px; letter-spacing: .2em; text-transform: uppercase;
-    color: var(--faint);
-    transition: color .2s;
+    font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--samar);
+    padding: .3rem 0;
   }
   summary::-webkit-details-marker { display: none; }
-  summary:hover { color: var(--dim); }
+  summary::before { content: "+ "; color: var(--merah); }
+  details[open] summary::before { content: "− "; }
+  summary:hover { color: var(--pudar); }
   #detail {
-    margin-top: .8rem;
-    background: var(--sunk);
-    border: 1px solid var(--rule); border-radius: 3px;
-    padding: .9rem 1rem;
-    font-size: 12px; color: var(--dim);
+    margin-top: .5rem;
+    background: var(--kertas-2);
+    border-left: 2px solid var(--garis);
+    padding: .7rem .9rem;
+    font-size: 11.5px; color: var(--pudar);
     white-space: pre-wrap; word-break: break-word;
-    max-height: 34vh; overflow-y: auto;
+    max-height: 30vh; overflow-y: auto;
   }
-  #detail:empty::after { content: "Belum ada."; color: var(--faint); }
-  #detail::-webkit-scrollbar { width: 8px; }
-  #detail::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 4px; }
+  #detail:empty::after { content: "belum ada"; color: var(--samar); }
 
-  /* ---------- kaki ---------- */
+  /* ---------- bilah kendali ---------- */
 
-  footer {
-    margin-top: 1.2rem; padding-top: 1rem;
-    border-top: 1px solid var(--rule);
-    font-size: 9px; letter-spacing: .18em; text-transform: uppercase;
-    color: var(--faint);
+  .kendali {
+    border-top: 1px solid var(--garis);
+    background: var(--kertas-2);
+    padding: 1rem var(--margin) 1.3rem;
+  }
+
+  /* Bilah lebar, seperti tuts rekam pada mesin dikte. Bukan lingkaran. */
+  .bilah {
+    width: 100%;
+    border: 1px solid var(--garis);
+    background: linear-gradient(180deg, #F2F0EA 0%, #E4E1D9 100%);
+    color: var(--tinta);
+    font-family: var(--mono);
+    font-size: 11px; font-weight: 700;
+    letter-spacing: .26em; text-transform: uppercase;
+    padding: .95rem 1rem;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: .7rem;
+    box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(0, 0, 0, .09);
+    transition: transform .07s, box-shadow .07s, background .2s;
+  }
+  .bilah:hover { background: linear-gradient(180deg, #F5F3ED 0%, #E8E5DD 100%); }
+  .bilah:active, .dengar .bilah {
+    transform: translateY(1px);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, .13);
+    background: linear-gradient(180deg, #E2DFD7 0%, #EAE7DF 100%);
+  }
+  .bilah:focus-visible { outline: 2px solid var(--merah); outline-offset: 2px; }
+  .bilah[disabled] { cursor: default; color: var(--samar); }
+
+  .rec {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--samar); flex: none;
+  }
+  .dengar .rec { background: var(--merah); animation: kedip 1s steps(1, end) infinite; }
+
+  .kaki {
     display: flex; justify-content: space-between; gap: 1rem;
+    margin-top: .8rem;
+    font-size: 10px; letter-spacing: .1em;
+    color: var(--samar);
+  }
+  .kaki kbd {
+    font: inherit; color: var(--pudar);
+    border-bottom: 1px solid var(--garis);
+    padding-bottom: 1px;
   }
 
-  @media (max-width: 520px) {
-    .panel { padding: 1.2rem 1.2rem 1.6rem; }
-    .tombol { width: 108px; height: 108px; }
-    .ucapan { font-size: 17px; }
-    footer { flex-direction: column; gap: .3rem; }
+  @media (max-width: 560px) {
+    :root { --margin: 3.2rem; }
+    .pita { padding-right: 1.2rem; }
+    .kendali { padding-left: 1.2rem; padding-right: 1.2rem; }
+    .pita::before { left: 1.7rem; }
+    .waktu { left: -2.6rem; width: 2.2rem; }
+    .kaki { flex-direction: column; gap: .2rem; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -256,32 +220,15 @@
   }
 </style>
 
-<div class="panel" id="akar">
+<div class="lembar" id="akar">
   <header>
-    <span class="lampu"></span>
-    <span id="keadaan">menghubungkan</span>
-    <span class="merek">JARVIS</span>
+    <span class="judul">JARVIS</span>
+    <span class="sub" id="sub">transkrip</span>
+    <span class="keadaan"><i class="lampu"></i><span id="keadaan">menghubungkan</span></span>
   </header>
 
-  <div class="panggung">
-    <button class="tombol" id="bicara" disabled aria-label="Mulai bicara">
-      <span class="gema"></span><span class="gema"></span><span class="gema"></span>
-      <span class="inti"></span>
-    </button>
-    <div class="petunjuk" id="petunjuk">menunggu sambungan</div>
-  </div>
-
-  <div class="jalur">
-    <div class="simpul" id="s1">dengar</div>
-    <div class="simpul" id="s2">pahami</div>
-    <div class="simpul" id="s3">kerjakan</div>
-  </div>
-
-  <div class="aliran" id="aliran">
-    <div class="giliran">
-      <div class="siapa">belum ada</div>
-      <div class="kosong">Tekan tombol di atas, lalu bicara.</div>
-    </div>
+  <div class="pita" id="pita">
+    <div class="baris"><span class="kosong">Menunggu sambungan…</span></div>
   </div>
 
   <details>
@@ -289,10 +236,15 @@
     <div id="detail"></div>
   </details>
 
-  <footer>
-    <span id="kaki">—</span>
-    <span id="jam"></span>
-  </footer>
+  <div class="kendali">
+    <button class="bilah" id="bicara" disabled>
+      <span class="rec"></span><span id="labelBilah">menunggu</span>
+    </button>
+    <div class="kaki">
+      <span id="kaki">—</span>
+      <span>atau <kbd id="tombolKbd">hotkey</kbd></span>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -300,63 +252,67 @@
   const BAHASA = '__BAHASA__';
   const TOMBOL = '__TOMBOL__';
 
-  const akar     = document.getElementById('akar');
-  const keadaanEl= document.getElementById('keadaan');
-  const bicaraEl = document.getElementById('bicara');
-  const petunjuk = document.getElementById('petunjuk');
-  const aliran   = document.getElementById('aliran');
-  const detailEl = document.getElementById('detail');
-  const kakiEl   = document.getElementById('kaki');
-  const jamEl    = document.getElementById('jam');
-  const simpul   = [1, 2, 3].map(i => document.getElementById('s' + i));
+  const akar    = document.getElementById('akar');
+  const pita    = document.getElementById('pita');
+  const keadaanEl = document.getElementById('keadaan');
+  const bicaraEl  = document.getElementById('bicara');
+  const labelEl   = document.getElementById('labelBilah');
+  const detailEl  = document.getElementById('detail');
+  const kakiEl    = document.getElementById('kaki');
+  document.getElementById('tombolKbd').textContent = TOMBOL;
 
-  const AKSEN = { diam: 'var(--sage)', dengar: 'var(--amber)',
-                  kerja: 'var(--amber)', gagal: 'var(--rust)',
-                  putus: 'var(--rust)' };
+  const pelan = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let pertama = true;
 
-  let mulaiKerja = null, jamTimer = null;
+  const jam = () => new Date().toLocaleTimeString('id-ID', { hour12: false });
 
   function keadaan(nama, teks) {
-    akar.className = 'panel ' + nama;
-    akar.style.setProperty('--aksen', AKSEN[nama] || AKSEN.diam);
+    akar.className = 'lembar ' + nama;
     keadaanEl.textContent = teks || nama;
-
-    simpul[0].classList.toggle('hidup', nama === 'dengar');
-    simpul[1].classList.toggle('hidup', nama === 'dengar');
-    simpul[2].classList.toggle('hidup', nama === 'kerja');
-
-    if (nama === 'kerja') mulaiJam(); else berhentiJam();
+    labelEl.textContent =
+      nama === 'dengar' ? 'mendengar' :
+      nama === 'kerja'  ? 'mengerjakan' : 'tekan untuk bicara';
   }
 
-  function mulaiJam() {
-    if (jamTimer) return;
-    mulaiKerja = Date.now();
-    jamTimer = setInterval(() => {
-      const d = Math.floor((Date.now() - mulaiKerja) / 1000);
-      jamEl.textContent = `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`;
-    }, 200);
-  }
-  function berhentiJam() {
-    clearInterval(jamTimer); jamTimer = null;
-  }
+  /* Baris dicetak masuk, seperti teleprinter. Ini satu-satunya gerak di
+     halaman, dan ia menirukan apa yang benar-benar terjadi: mesin menerima
+     pesan lalu mengetiknya. */
+  function cetak(teks, kelas, langsung) {
+    if (pertama) { pita.innerHTML = ''; pertama = false; }
 
-  function giliran(siapa, teks, kelas) {
-    const kotak = document.createElement('div');
-    kotak.className = 'giliran masuk';
-    const label = document.createElement('div');
-    label.className = 'siapa';
-    label.textContent = siapa;
-    const isi = document.createElement('div');
+    const baris = document.createElement('div');
+    baris.className = 'baris';
+    const waktu = document.createElement('span');
+    waktu.className = 'waktu';
+    waktu.textContent = jam();
+    const isi = document.createElement('span');
     isi.className = kelas;
-    isi.textContent = teks;
-    kotak.append(label, isi);
-    aliran.append(kotak);
-    // Simpan dua giliran terakhir saja; ini panel keadaan, bukan arsip.
-    while (aliran.children.length > 4) aliran.firstChild.remove();
-    kotak.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    baris.append(waktu, isi);
+    pita.append(baris);
+
+    // Simpan riwayat pendek; ini pita berjalan, bukan arsip.
+    while (pita.children.length > 40) pita.firstChild.remove();
+
+    if (langsung || pelan || teks.length > 400) {
+      isi.textContent = teks;
+      pita.scrollTop = pita.scrollHeight;
+      return;
+    }
+
+    isi.classList.add('kursor');
+    let i = 0;
+    const laju = Math.max(6, Math.min(22, 900 / teks.length));
+    const ketik = setInterval(() => {
+      isi.textContent = teks.slice(0, ++i);
+      pita.scrollTop = pita.scrollHeight;
+      if (i >= teks.length) {
+        clearInterval(ketik);
+        isi.classList.remove('kursor');
+      }
+    }, laju);
   }
 
-  /* ---------- pengenalan suara ---------- */
+  /* ---------- sambungan ---------- */
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let ws, siap = false;
@@ -368,16 +324,17 @@
       siap = true;
       bicaraEl.disabled = !SR;
       keadaan('diam', 'siap');
-      petunjuk.innerHTML = SR
-        ? `tekan untuk bicara &nbsp;·&nbsp; atau <kbd>${TOMBOL}</kbd>`
-        : 'browser ini tidak mendukung pengenalan suara';
+      if (!SR) {
+        cetak('Browser ini tidak mendukung pengenalan suara.', 'rusak', true);
+      } else if (pertama) {
+        cetak('Siap. Tekan bilah di bawah, lalu bicara.', 'kosong', true);
+      }
     };
 
     ws.onclose = () => {
       siap = false;
       bicaraEl.disabled = true;
       keadaan('putus', 'terputus');
-      petunjuk.textContent = 'menyambung ulang…';
       setTimeout(sambung, 1500);
     };
 
@@ -386,8 +343,8 @@
 
       if (d.perintah === 'dengar') { dengar(d.bahasa || BAHASA); return; }
       if (d.keadaan) keadaan(d.keadaan, d.status);
-      if (d.ucapan)  giliran('anda', d.ucapan, 'ucapan');
-      if (d.jawaban) giliran('jarvis', d.jawaban, 'jawaban');
+      if (d.ucapan)  cetak(d.ucapan, 'anda', true);
+      if (d.jawaban) cetak(d.jawaban, 'jarvis');
       if (d.detail !== undefined) detailEl.textContent = d.detail;
       if (d.kaki)    kakiEl.textContent = d.kaki;
     };
@@ -408,16 +365,17 @@
       }
     };
     r.onerror  = (e) => {
-      keadaan('diam', e.error === 'no-speech' ? 'tidak terdengar' : 'gagal: ' + e.error);
+      keadaan('diam', 'siap');
+      cetak(e.error === 'no-speech' ? 'Tidak ada suara.' : 'Gagal: ' + e.error,
+            'rusak', true);
     };
-    r.onend    = () => { if (akar.classList.contains('dengar')) keadaan('kerja', 'memproses'); };
+    r.onend = () => {
+      if (akar.classList.contains('dengar')) keadaan('kerja', 'memproses');
+    };
 
     try { r.start(); } catch (_) { /* sudah jalan */ }
   }
 
-  bicaraEl.addEventListener('click', () => {
-    if (siap) dengar(BAHASA);
-  });
-
+  bicaraEl.addEventListener('click', () => { if (siap) dengar(BAHASA); });
   sambung();
 </script>
