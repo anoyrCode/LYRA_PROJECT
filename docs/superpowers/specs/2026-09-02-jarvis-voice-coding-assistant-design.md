@@ -112,10 +112,10 @@ sendiri tanpa modul lain.
 |---|---|---|
 | `hotkey` | Deteksi tahan/lepas kombinasi tombol global | Memanggil callback saat mulai dan selesai |
 | `ear` | Server WebSocket + halaman web pendengar | `listen() -> str` (teks perintah) |
-| `agent` | Jalankan perintah lewat Claude Agent SDK | `run(teks, proyek, sesi) -> Hasil` |
-| `permissions` | Putuskan apakah tool call perlu konfirmasi | `check(tool, args) -> Izinkan \| Tanya` |
+| `agent` | Jaga proses claude hidup dan kirim perintah | `run(teks) -> Hasil` |
+| `permissions` | Susun daftar tool yang diizinkan | `daftar_tool() -> list[str]` |
 | `tts` | Ubah teks jadi audio dan mainkan | `speak(teks: str)` |
-| `ui` | Jendela status dan dialog konfirmasi | Dipanggil oleh modul lain |
+| `ui` | Jendela status | Dipanggil oleh modul lain |
 | `state` | Proyek aktif, sesi percakapan, konfigurasi | Baca/tulis konfigurasi |
 
 `ear` sengaja dibungkus di balik satu fungsi `listen()` yang mengembalikan
@@ -219,27 +219,46 @@ pengguna berpindah proyek, atau 15 menit tanpa perintah.
 Batas 15 menit ini juga menghemat kuota — percakapan yang panjang mengirim
 ulang riwayat yang makin besar setiap giliran.
 
-### 5.6 Konfirmasi lewat tombol, bukan suara
+### 5.6 Daftar putih, bukan dialog konfirmasi
 
-"Ya" dan "tidak" adalah dua kata yang paling mudah tertukar oleh pengenalan
-suara, dan tempat kesalahannya paling mahal. Konfirmasi untuk aksi berbahaya
-selalu berupa dialog yang harus diklik.
+**Direvisi 2026-09-02 setelah pengujian risiko.** Rancangan awal adalah
+mencegat aksi berbahaya lalu menampilkan dialog "izinkan / tolak". Pengujian
+membuktikan itu tidak mungkin: `--permission-mode manual` **menolak** aksi,
+bukan **menanyakannya**, dan tidak ada saluran untuk menyetujui di tengah
+giliran (lihat `spikes/HASIL.md`).
 
-Berjalan langsung tanpa bertanya: membaca berkas, mencari isi berkas,
-menelusuri folder, menjalankan perintah baca-saja, dan mengubah berkas di
-dalam folder proyek aktif.
+Yang dipakai sebagai gantinya: JARVIS menjalankan otaknya dengan daftar tool
+yang diizinkan secara eksplisit. Aksi di luar daftar itu **mustahil dilakukan
+lewat suara** — bukan ditanyakan, tapi memang tidak tersedia.
 
-Selalu meminta konfirmasi:
+Diizinkan (kerja sehari-hari lewat suara):
+
+- Membaca berkas, mencari isi berkas, menelusuri folder
+- Mengubah dan menulis berkas **di dalam folder proyek aktif**
+- Perintah shell yang tidak merusak
+
+Tidak tersedia lewat suara sama sekali:
 
 - Menghapus berkas atau folder
 - Menulis ke luar folder proyek aktif
 - Perintah git yang mengirim keluar: `push`, `reset --hard`, `clean`
 - Memasang atau menghapus paket
 - Perintah jaringan yang mengirim data keluar
-- Menjalankan berkas yang baru saja dibuat
 
-Dialog menampilkan perintah persisnya, bukan ringkasannya, beserta teks suara
-yang memicunya.
+Saat agent menabrak batas ini, aliran keluaran memuat pesan
+`system/permission_denied`. JARVIS menangkapnya dan **mengatakannya dengan
+jelas** — misalnya *"Saya tidak boleh menghapus berkas lewat suara."* — bukan
+diam atau menjawab seolah berhasil.
+
+Konsekuensinya jujur: aksi berbahaya dikerjakan sendiri oleh pengguna di luar
+JARVIS. Untuk v1 itu justru tepat. Maksud sebenarnya dari gerbang izin adalah
+"perintah suara yang salah dengar tidak boleh merusak apa pun", dan daftar
+putih memenuhi maksud itu lebih rapat daripada dialog — tidak ada tombol yang
+bisa diklik karena terburu-buru.
+
+Alasan rancangan awal memilih dialog — bahwa "ya" dan "tidak" terlalu mudah
+tertukar oleh pengenalan suara — tetap berlaku dan sekarang jadi tidak relevan:
+tidak ada konfirmasi apa pun, lewat suara maupun tombol.
 
 ### 5.7 Suara untuk ringkasan, layar untuk detail
 
