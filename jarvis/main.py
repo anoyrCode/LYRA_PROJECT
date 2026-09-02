@@ -8,7 +8,7 @@ from pathlib import Path
 
 from jarvis.agent import Otak
 from jarvis.config import muat, periksa_api_key
-from jarvis.ear import Telinga
+from jarvis.ear import PortTerpakai, Telinga
 from jarvis.hotkey import Pendengar
 from jarvis.ui import Tampilan
 
@@ -103,17 +103,20 @@ async def jalankan() -> None:
                       proyek=konfig.proyek_aktif)
     try:
         await telinga.mulai()
-    except OSError as e:
+    except PortTerpakai as e:
         # Port terpakai hampir selalu berarti JARVIS lain masih hidup.
         # Traceback Python tidak menolong siapa pun di sini.
-        if getattr(e, "errno", None) in (48, 98, 10048):
-            print(f"\n  JARVIS sepertinya sudah jalan (port {konfig.port} "
-                  f"terpakai).\n")
-            print(f"  Kalau iya, cukup buka http://localhost:{konfig.port + 1}/")
-            print("  Kalau tidak, tutup jendela JARVIS yang lama dulu, atau")
-            print("  ganti nomor port di config/jarvis.toml.\n")
-            sys.exit(1)
-        raise
+        #
+        # Port mananya disebutkan oleh Telinga, bukan ditebak di sini: JARVIS
+        # memakai dua port, dan menebak selalu salah untuk salah satunya.
+        print(f"\n  JARVIS sepertinya sudah jalan "
+              f"(port {e.port} untuk {e.guna} sedang dipakai).\n")
+        print(f"  Kalau iya, cukup buka http://localhost:{konfig.port + 1}/")
+        print("  Kalau tidak, tutup jendela JARVIS yang lama dulu, atau")
+        print("  ganti nomor port di config/jarvis.toml.")
+        print(f"  Untuk memeriksa: Get-NetTCPConnection -LocalPort "
+              f"{konfig.port},{konfig.port + 1}\n")
+        sys.exit(1)
     tampilan = Tampilan(telinga, laju=konfig.laju, nada=konfig.nada)
     # Permintaan izin diumumkan dengan suara supaya terdengar walau Chrome
     # sedang tersembunyi — tanpa ini JARVIS terlihat menggantung tanpa sebab.

@@ -8,8 +8,10 @@ terbuka untuk mikrofon, jadi sekalian dijadikan seluruh antarmukanya.
 Modul ini hanya jembatan: main.py bicara ke sini seolah ke jendela, dan ini
 meneruskannya sebagai JSON lewat WebSocket yang sudah dipakai telinga.
 
-Tidak ada dialog konfirmasi: keamanannya memakai daftar putih, jadi aksi
-berbahaya memang tidak tersedia (spesifikasi 5.6).
+Dialog konfirmasi ADA, dan tidak lewat sini. Rancangan awal tidak memilikinya
+karena aksi berbahaya dianggap tidak akan pernah tersedia; itu ternyata tidak
+bisa dijamin, jadi sekarang ada dialog izin. Alurnya dari hook PreToolUse ke
+Telinga.tanya_izin() lalu langsung ke halaman — modul ini tidak terlibat.
 """
 from __future__ import annotations
 
