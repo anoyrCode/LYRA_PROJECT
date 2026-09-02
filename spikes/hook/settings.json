@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"C:/Users/ASUS/JARVIS/spikes/hook/tanya.py\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

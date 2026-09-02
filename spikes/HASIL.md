@@ -197,6 +197,70 @@ Catatan perilaku: karena tool-nya memang tidak ada, tidak ada
 akan berbunyi untuk kasus ini; pengguna mendapat penjelasan dari model
 langsung. Itu bisa diterima, tapi perlu diingat saat membaca log.
 
+---
+
+## Hook PreToolUse — approval ternyata BISA (2026-09-02, penyelidikan lanjutan)
+
+Pengguna minta akses diperluas ke seluruh komputer plus terminal, **dengan
+approval**. Dulu saya simpulkan approval tidak mungkin karena
+`--permission-mode manual` menolak alih-alih bertanya. Itu benar untuk jalur
+itu, tapi ada jalur lain yang belum pernah diselidiki: hook `PreToolUse`.
+
+### Yang terbukti
+
+Hook percobaan (`spikes/hook/tanya.py`) sengaja tidur 3 detik untuk menirukan
+waktu manusia mengklik, lalu memutuskan.
+
+```
+19:45:29  DITANYA  tool=Bash  command="echo uji-50431"
+19:45:32    menunggu 3.0 detik
+19:45:32    KEPUTUSAN deny
+```
+
+Agent melaporkan: *"Perintah ditolak oleh hook di konfigurasi Anda."*
+
+Tiga hal sekaligus terbukti:
+
+1. Hook **dipanggil** sebelum tool dijalankan
+2. Agent **menunggu** hook selesai — 3 detik penuh, tidak dilewati
+3. Keputusan `deny` **benar-benar menahan** perintahnya
+
+Artinya arsitektur approval bisa dibangun: hook memanggil JARVIS, JARVIS
+menampilkan dialog di browser, pengguna mengklik, hook mengembalikan
+keputusannya.
+
+### Cara memanggilnya
+
+Lewat `--settings` yang menunjuk berkas berisi:
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "Bash|Write|Edit",
+  "hooks": [{"type": "command", "command": "python .../tanya.py",
+             "timeout": 60}]}]}}
+```
+
+Hook menerima JSON di stdin (`tool_name`, `tool_input`) dan mengembalikan:
+
+```json
+{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+  "permissionDecision": "allow" | "deny",
+  "permissionDecisionReason": "..."}}
+```
+
+### Dua jebakan yang hampir menipu saya
+
+**`--permission-mode bypassPermissions` melewati hook sepenuhnya.** Uji
+pertama tampak "berhasil" padahal hook tidak pernah jalan.
+
+**Keputusan izin diingat per perintah.** Menguji `echo halo-hook` dua kali
+memberi hasil berbeda: kali kedua hook tidak dipanggil karena keputusannya
+sudah tersimpan. Pengujian harus memakai perintah yang belum pernah dipakai —
+saya sempat menyimpulkan salah dua kali gara-gara ini.
+
+Jebakan ketiga yang juga menipu: mencoba `rm` tidak membuktikan apa pun,
+karena berkasnya bisa selamat oleh pengaman lain. Yang membuktikan adalah
+membalik keputusan hook pada perintah **jinak** yang sebelumnya berhasil.
+
 ## Kesimpulan
 
 **LANJUT untuk latensi dan ketahanan proses — keduanya lulus meyakinkan.**
