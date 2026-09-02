@@ -1,7 +1,9 @@
 # JARVIS — Asisten Coding Berbasis Suara
 
 **Tanggal:** 2026-09-02
-**Status:** Desain disetujui, siap masuk rencana implementasi
+**Status:** Desain, menunggu tinjauan pengguna
+**Revisi:** Arsitektur diubah setelah anggaran ditetapkan — pengenalan suara
+pindah ke browser, otak memakai langganan yang sudah ada.
 
 ---
 
@@ -18,57 +20,87 @@ Yang dibangun **bukan** otak agent-nya — itu sudah ada dan matang. Yang
 dibangun adalah lapisan suara di sekelilingnya, plus gerbang izin agar akses
 penuh ke komputer tetap aman.
 
-## 2. Konteks dan batasan
+## 2. Batasan
 
-**Mesin sasaran:** Windows 11, AMD Ryzen 3 7320U (4 core / 8 thread), RAM
-7,3 GB, grafis terintegrasi tanpa GPU khusus.
+### 2.1 Anggaran: nol rupiah tambahan
 
-Batasan ini yang membentuk desainnya. RAM 7,3 GB dengan Windows yang sudah
-memakan 3–4 GB tidak menyisakan ruang untuk model pengenalan suara lokal yang
-cukup akurat. Model kecil yang muat (`whisper base`) lemah pada bahasa
-Indonesia, terutama kalimat campur Indonesia–Inggris yang jadi cara bicara
-normal seorang developer. Karena itu pengenalan suara dijalankan di cloud, dan
-mesin lokal hanya menangani perekaman dan pemutaran audio — keduanya nyaris
-tanpa beban CPU.
+Ini batasan yang paling membentuk desain. Pengguna tidak ingin tagihan baru,
+jadi setiap bagian harus gratis atau memakai langganan yang sudah dibayar.
 
-**Pengguna:** developer JavaScript tahap menengah, terbiasa Node dan React,
-Python terpasang tapi jarang dipakai.
+| Bagian | Biaya | Cara |
+|---|---|---|
+| Otak | Rp 0 | Claude Agent SDK di atas langganan Claude Code |
+| Pengenalan suara | Rp 0 | Web Speech API bawaan Chrome |
+| Suara balasan | Rp 0 | `edge-tts`, suara neural Microsoft |
+| Sisanya | Rp 0 | Pustaka sumber terbuka |
+
+**Biaya sebenarnya bukan uang, tapi kuota.** Setiap perintah suara memakan
+jatah langganan yang sama dengan kerja coding harian. JARVIS yang boros akan
+membuat Claude Code mentok di tengah pekerjaan. Karena itu JARVIS memakai
+setelan model sendiri yang lebih hemat, terpisah dari setelan Claude Code
+utama pengguna (lihat 6.2).
+
+### 2.2 Mesin sasaran
+
+Windows 11, AMD Ryzen 3 7320U (4 core / 8 thread), RAM 7,3 GB, grafis
+terintegrasi tanpa GPU khusus.
+
+RAM 7,3 GB dengan Windows yang sudah memakan 3–4 GB tidak menyisakan ruang
+untuk model pengenalan suara lokal yang cukup akurat. Model kecil yang muat
+lemah pada kalimat campur Indonesia–Inggris — cara bicara normal seorang
+developer. Ini alasan kedua pengenalan suara dipindah ke browser: selain
+gratis, bebannya juga nol.
+
+### 2.3 Pengguna
+
+Developer JavaScript tahap menengah, terbiasa Node dan React, Python terpasang
+tapi jarang dipakai.
 
 ## 3. Alur pengguna
 
-1. Pengguna sedang mengetik di editor, tangan di keyboard.
-2. Menahan `Ctrl+Alt+Space` dan berbicara: *"perbaiki error di file yang
+1. Chrome berjalan dengan satu tab "telinga" terbuka (lihat 5.2).
+2. Pengguna sedang mengetik di editor, tangan di keyboard.
+3. Menahan `Ctrl+Alt+Space` dan berbicara: *"perbaiki error di file yang
    barusan saya buka."*
-3. Melepas tombol. Perekaman berhenti.
-4. Jendela status menampilkan teks hasil pendengaran, agar pengguna tahu
+4. Melepas tombol. Pendengaran berhenti.
+5. Jendela status menampilkan teks hasil pendengaran, agar pengguna tahu
    perintahnya tertangkap benar.
-5. Agent mengerjakan di dalam folder proyek aktif.
-6. Jika ada aksi tak-terbalikkan, dialog konfirmasi muncul dan menunggu klik.
-7. Jawaban satu kalimat diucapkan lewat speaker; detail lengkap muncul di
+6. Agent mengerjakan di dalam folder proyek aktif.
+7. Jika ada aksi tak-terbalikkan, dialog konfirmasi muncul dan menunggu klik.
+8. Jawaban satu kalimat diucapkan lewat speaker; detail lengkap muncul di
    jendela status dan tercatat di berkas log.
 
 ## 4. Arsitektur
 
-Satu proses Python berumur panjang, berjalan di latar belakang.
+Satu proses Python berumur panjang, ditambah satu halaman web lokal yang
+berjalan di tab Chrome sebagai telinga.
 
 ```
-Tahan hotkey ──▶ rekam mic ──▶ STT (cloud) ──▶ teks perintah
-                                                    │
-                                                    ▼
-                                         Claude Agent SDK
-                                       cwd = proyek aktif
-                                     tool: baca/tulis, bash
-                                                    │
-                                ┌───────────────────┤
-                                ▼                   ▼
-                        gerbang izin        ringkasan 1 kalimat
-                     (aksi tak-terbalikkan)         │
-                                │                   ▼
-                       dialog konfirmasi     edge-tts ──▶ suara
-                                                    +
-                                             jendela detail
-                                                    +
-                                                   log
+        ┌──────────────── Chrome (tab telinga) ─────────────────┐
+        │  halaman lokal · Web Speech API · bahasa id-ID        │
+        └────────────▲──────────────────────────┬───────────────┘
+                     │ "mulai dengar"           │ teks hasil
+                     │                          ▼
+        ┌────────────┴──────── proses Python ───────────────────┐
+        │                                                       │
+        │  hotkey ──▶ server WebSocket lokal ──▶ teks perintah  │
+        │                                            │          │
+        │                                            ▼          │
+        │                                  Claude Agent SDK     │
+        │                                cwd = proyek aktif     │
+        │                              tool: baca/tulis, bash   │
+        │                                            │          │
+        │                        ┌───────────────────┤          │
+        │                        ▼                   ▼          │
+        │                gerbang izin        ringkasan 1 kalimat│
+        │             (aksi tak-terbalikkan)         │          │
+        │                        │                   ▼          │
+        │               dialog konfirmasi     edge-tts ──▶ suara│
+        │                                            +          │
+        │                                     jendela detail    │
+        │                                            +          │
+        │                                           log         │
+        └───────────────────────────────────────────────────────┘
 ```
 
 ### Modul
@@ -79,50 +111,79 @@ sendiri tanpa modul lain.
 | Modul | Tanggung jawab | Antarmuka |
 |---|---|---|
 | `hotkey` | Deteksi tahan/lepas kombinasi tombol global | Memanggil callback saat mulai dan selesai |
-| `audio` | Rekam mikrofon selama tombol ditahan | Mengembalikan byte WAV |
-| `stt` | Ubah byte WAV jadi teks | `transcribe(wav: bytes) -> str` |
+| `ear` | Server WebSocket + halaman web pendengar | `listen() -> str` (teks perintah) |
 | `agent` | Jalankan perintah lewat Claude Agent SDK | `run(teks, proyek, sesi) -> Hasil` |
-| `permissions` | Putuskan apakah sebuah tool call perlu konfirmasi | `check(tool, args) -> Izinkan \| Tanya` |
+| `permissions` | Putuskan apakah tool call perlu konfirmasi | `check(tool, args) -> Izinkan \| Tanya` |
 | `tts` | Ubah teks jadi audio dan mainkan | `speak(teks: str)` |
 | `ui` | Jendela status dan dialog konfirmasi | Dipanggil oleh modul lain |
 | `state` | Proyek aktif, sesi percakapan, konfigurasi | Baca/tulis konfigurasi |
 
-`stt` sengaja dibuat sebagai satu fungsi dengan tanda tangan sederhana. Ini
-membuat penyedia layanannya bisa ditukar tanpa menyentuh modul lain — termasuk
-diganti Whisper lokal nanti kalau pengguna membeli mesin yang lebih kuat, atau
-diganti STT palsu saat pengujian.
-
-Penyedia bawaannya adalah Whisper API dari OpenAI, dipilih karena akurasinya
-pada bahasa Indonesia campur jauh di atas model kecil yang muat di mesin ini,
-dan biayanya kecil pada pemakaian pribadi. Harga dan batasannya diverifikasi
-ulang saat implementasi, bukan diambil dari ingatan. Kalau ternyata tidak
-sesuai, yang diganti hanya isi satu fungsi.
+`ear` sengaja dibungkus di balik satu fungsi `listen()` yang mengembalikan
+teks. Isinya bisa diganti tanpa menyentuh modul lain — diganti Whisper API
+kalau ketergantungan pada Chrome ternyata mengganggu, diganti Whisper lokal
+kalau nanti pengguna punya mesin lebih kuat, atau diganti versi palsu saat
+pengujian.
 
 ### Pustaka
 
 | Kebutuhan | Pustaka | Alasan |
 |---|---|---|
 | Hotkey global | `pynput` | Bekerja di Windows tanpa hak administrator |
-| Rekam audio | `sounddevice` | Perekaman langsung ke memori, tanpa berkas sementara |
+| Jembatan ke browser | `websockets` | Ringan, tanpa kerangka kerja web |
 | Suara balasan | `edge-tts` | Gratis, suara neural Indonesia, tanpa beban CPU |
 | Jendela & dialog | `tkinter` | Bawaan Python, tidak perlu dipasang |
 | Otak agent | `claude-agent-sdk` | Sudah membawa tool file dan terminal |
 
 ## 5. Keputusan desain
 
-### 5.1 Satu proses Python, bukan Python + Node
+### 5.1 Otak memakai langganan, bukan kredit API
+
+Pengguna tidak punya `ANTHROPIC_API_KEY`; otentikasinya lewat login Claude
+Code (`.credentials.json`). Per dokumentasi resmi Anthropic per 2026-09-02,
+Claude Agent SDK, `claude -p`, dan pemakaian aplikasi pihak ketiga masih
+mengambil dari kuota langganan. Pemisahan kredit yang sempat diumumkan untuk
+15 Juni 2026 ditunda dan belum berlaku.
+
+> **Peringatan yang harus dijaga:** kalau `ANTHROPIC_API_KEY` suatu saat
+> dipasang di variabel lingkungan — misalnya untuk proyek lain — kunci itu
+> **diam-diam menang** atas login langganan, dan JARVIS mulai menagih kredit
+> API tanpa pemberitahuan. Saat program mulai, JARVIS memeriksa variabel ini
+> dan menolak jalan sambil menjelaskan kalau menemukannya.
+
+Kebijakan ini bisa berubah. Kalau suatu saat berubah, yang perlu diganti hanya
+setelan model dan sumber otentikasi — batas antar modul sudah menampung itu.
+
+### 5.2 Pengenalan suara di dalam Chrome
+
+Web Speech API bawaan Chrome gratis, mendukung `id-ID` dengan baik, dan
+membebani CPU nol karena pemrosesannya tidak di mesin ini.
+
+Tukarannya nyata dan harus disebut: **satu tab Chrome harus tetap terbuka**
+selama JARVIS dipakai. Halamannya dilayani dari `localhost` oleh proses Python
+sendiri, dan izin mikrofon diberikan sekali untuk asal itu.
+
+**Risiko utama desain ini:** Chrome membatasi aktivitas tab yang tidak aktif,
+dan pengenalan suara di tab latar belakang bisa tersendat atau berhenti. Ini
+belum diverifikasi dan harus diuji paling awal dalam implementasi — sebelum
+modul lain dibangun. Kalau terbukti tidak andal, penanganannya berurutan:
+jadikan tab itu jendela Chrome kecil yang selalu di atas; kalau masih gagal,
+tukar `ear` ke Whisper API berbayar (~Rp 20 per perintah). Karena `ear` sudah
+terbungkus satu fungsi, penukaran itu tidak menyentuh modul lain.
+
+### 5.3 Satu proses Python, bukan Python + Node
 
 Program ini harus hidup terus di latar belakang. Dua proses yang saling bicara
-berarti dua kali lipat kemungkinan rusak: proses mati sendiri, port bentrok,
-pesan hilang di tengah jalan.
+berarti dua kali lipat kemungkinan rusak.
 
 Pengguna lebih nyaman di JavaScript, dan itu tukarannya yang nyata. Tapi modul
-audio hanya sekitar 100 baris yang ditulis sekali lalu jarang disentuh, dan
-modul agent lebih banyak konfigurasi (prompt sistem, aturan izin) daripada
-logika. Kalau nanti otaknya mau dipindahkan ke Node, batas antar modul sudah
-memungkinkan itu.
+di luar `agent` semuanya kecil dan jarang disentuh setelah jadi, dan modul
+`agent` lebih banyak konfigurasi (prompt sistem, aturan izin) daripada logika.
 
-### 5.2 Proyek aktif ditentukan eksplisit, bukan ditebak
+Perlu dicatat: tab Chrome membuat sistem ini tetap punya dua bagian yang
+berjalan. Bedanya, halaman webnya sangat kecil dan tidak menyimpan keadaan —
+kalau ia mati, ia tinggal dimuat ulang tanpa kehilangan apa pun.
+
+### 5.4 Proyek aktif ditentukan eksplisit, bukan ditebak
 
 Perintah *"perbaiki file itu"* tidak punya arti tanpa konteks folder.
 
@@ -132,27 +193,28 @@ mahal dan tidak langsung ketahuan. Karena itu v1 memakai proyek aktif yang
 disetel pengguna, lewat suara (*"pindah ke proyek CRM"*) atau lewat jendela
 status. Nilai bawaannya adalah proyek terakhir yang dipakai.
 
-Deteksi otomatis bisa ditambahkan nanti, setelah alur dasarnya terbukti.
-
-### 5.3 Percakapan berlanjut antar perintah
+### 5.5 Percakapan berlanjut antar perintah
 
 Kerja coding lewat suara selalu bertahap: *"perbaiki itu"* lalu *"bukan, yang
 satunya"*. Tanpa konteks yang bertahan, perintah kedua tidak bisa dimengerti.
 
-Konteks percakapan disimpan sampai salah satu terjadi: pengguna berkata
-*"mulai baru"*, pengguna berpindah proyek, atau 15 menit tanpa perintah.
+Konteks disimpan sampai salah satu terjadi: pengguna berkata *"mulai baru"*,
+pengguna berpindah proyek, atau 15 menit tanpa perintah.
 
-### 5.4 Konfirmasi lewat tombol, bukan suara
+Batas 15 menit ini juga menghemat kuota — percakapan yang panjang mengirim
+ulang riwayat yang makin besar setiap giliran.
+
+### 5.6 Konfirmasi lewat tombol, bukan suara
 
 "Ya" dan "tidak" adalah dua kata yang paling mudah tertukar oleh pengenalan
-suara, dan tempat kesalahannya paling mahal. Maka konfirmasi untuk aksi
-berbahaya selalu berupa dialog yang harus diklik.
+suara, dan tempat kesalahannya paling mahal. Konfirmasi untuk aksi berbahaya
+selalu berupa dialog yang harus diklik.
 
-Aksi yang berjalan langsung tanpa bertanya: membaca berkas, mencari isi
-berkas, menelusuri folder, menjalankan perintah baca-saja, mengubah berkas di
-dalam proyek aktif.
+Berjalan langsung tanpa bertanya: membaca berkas, mencari isi berkas,
+menelusuri folder, menjalankan perintah baca-saja, dan mengubah berkas di
+dalam folder proyek aktif.
 
-Aksi yang selalu meminta konfirmasi:
+Selalu meminta konfirmasi:
 
 - Menghapus berkas atau folder
 - Menulis ke luar folder proyek aktif
@@ -161,31 +223,44 @@ Aksi yang selalu meminta konfirmasi:
 - Perintah jaringan yang mengirim data keluar
 - Menjalankan berkas yang baru saja dibuat
 
-Dialog konfirmasi menampilkan perintah persisnya, bukan ringkasannya.
+Dialog menampilkan perintah persisnya, bukan ringkasannya, beserta teks suara
+yang memicunya.
 
-### 5.5 Suara untuk ringkasan, layar untuk detail
+### 5.7 Suara untuk ringkasan, layar untuk detail
 
 Membacakan diff kode dengan suara tidak berguna dan memakan waktu. Agent
 diminta selalu mengakhiri kerjanya dengan satu kalimat ringkas — itu yang
 diucapkan. Isi lengkap, berkas yang tersentuh, dan perintah yang dijalankan
 ditampilkan di jendela status dan ditulis ke log harian.
 
-### 5.6 Teks hasil pendengaran ditampilkan sebelum dieksekusi
+### 5.8 Teks hasil pendengaran ditampilkan sebelum dieksekusi
 
-Pengguna perlu tahu apa yang didengar sistem, terutama saat pengenalan suara
-salah tangkap. Teksnya muncul di jendela status begitu tersedia, sebelum agent
-mulai bekerja. Untuk aksi berbahaya, teks ini juga ikut di dialog konfirmasi.
+Pengguna perlu tahu apa yang didengar sistem, terutama saat salah tangkap.
+Teksnya muncul di jendela status begitu tersedia, sebelum agent mulai bekerja.
 
 ## 6. Konfigurasi
 
-Berkas `config/jarvis.toml` menyimpan pengaturan yang tidak rahasia: hotkey,
-daftar folder proyek, pilihan suara TTS, model yang dipakai, batas waktu sesi.
+### 6.1 Berkas
 
-Kunci API disimpan di `.env` dan tidak pernah masuk git. `.gitignore` sudah
-menutup `.env`, `config/secrets.toml`, dan semua berkas `*.key` sejak commit
-pertama.
+`config/jarvis.toml` menyimpan pengaturan tidak rahasia: hotkey, daftar folder
+proyek, pilihan suara TTS, model, tingkat usaha, batas waktu sesi, dan port
+WebSocket lokal.
 
-Model bawaan: `claude-opus-5`, bisa diganti lewat konfigurasi.
+Tidak ada kunci API yang perlu disimpan. `.gitignore` tetap menutup `.env`,
+`config/secrets.toml`, dan `*.key` sejak commit pertama, sebagai pengaman kalau
+suatu saat ada rahasia yang masuk.
+
+### 6.2 Setelan hemat kuota
+
+Setelan Claude Code pengguna saat ini adalah `model: opus` dengan
+`effortLevel: xhigh` — paling kuat pada usaha paling tinggi. Itu tepat untuk
+refactor besar, tapi berlebihan untuk *"perbaiki typo di baris 34"*, dan
+memakan kuota jauh lebih cepat.
+
+JARVIS memakai setelan sendiri yang lebih hemat, ditentukan di
+`config/jarvis.toml`. **Setelan Claude Code pengguna tidak disentuh.** Angka
+awalnya ditetapkan saat implementasi berdasarkan pengukuran nyata, bukan
+tebakan, lalu disesuaikan setelah dipakai.
 
 ## 7. Penanganan kesalahan
 
@@ -193,34 +268,38 @@ Prinsipnya: setiap kegagalan harus terdengar, dan tidak boleh menggantung.
 
 | Kegagalan | Perilaku |
 |---|---|
+| Tab Chrome tertutup atau tidak terhubung | Ucapkan "telinga tidak terhubung", tampilkan cara membukanya |
 | Tidak ada internet | Ucapkan "tidak ada koneksi", batalkan perintah |
-| Layanan STT gagal atau lambat | Batas 10 detik, lalu ucapkan kegagalannya |
-| Hasil pendengaran kosong | Ucapkan "tidak terdengar", jangan panggil agent |
+| Pendengaran tidak menghasilkan teks | Ucapkan "tidak terdengar", jangan panggil agent |
+| Pendengaran lebih dari 10 detik tanpa hasil | Hentikan, ucapkan kegagalannya |
 | Agent gagal | Ucapkan satu kalimat, tulis jejak lengkap ke log |
-| Mikrofon tidak terdeteksi | Tampilkan di jendela status saat program mulai |
-| Rekaman lebih dari 60 detik | Hentikan otomatis dan proses apa adanya |
+| Kuota langganan habis | Ucapkan sejelasnya, jangan diam — ini akan terjadi |
+| `ANTHROPIC_API_KEY` terpasang | Tolak jalan saat mulai, jelaskan risiko tagihannya |
+| Perintah lebih dari 60 detik | Hentikan otomatis dan proses apa adanya |
 
 Program tidak boleh berhenti sendiri karena salah satu kegagalan di atas. Ia
 kembali ke keadaan menunggu hotkey.
 
 ## 8. Pengujian
 
-**Modul terpisah.** `audio` menghasilkan WAV yang valid dan bisa dibaca ulang.
-`tts` menghasilkan berkas audio tidak kosong. `permissions` menerima daftar
-tool call contoh dan mengembalikan keputusan yang benar — termasuk memastikan
-`rm -rf` dan `git push` selalu tertahan.
+**Uji risiko lebih dulu.** Sebelum modul apa pun dibangun, keandalan Web Speech
+API di tab Chrome yang tidak aktif harus dibuktikan (lihat 5.2). Ini asumsi
+yang paling mungkin runtuh, dan paling mahal kalau baru ketahuan di akhir.
 
-**Alur penuh tanpa suara.** Dengan `stt` diganti versi palsu yang selalu
-mengembalikan teks tetap, seluruh alur dari pemicu sampai jawaban bisa
-dijalankan berulang di dalam pengujian otomatis. Ini yang membuat sebagian
-besar sistem bisa diuji tanpa mikrofon.
+**Modul terpisah.** `tts` menghasilkan berkas audio tidak kosong.
+`permissions` menerima daftar tool call contoh dan mengembalikan keputusan yang
+benar — termasuk memastikan `rm -rf` dan `git push` selalu tertahan. `ear`
+diuji dengan klien WebSocket palsu.
+
+**Alur penuh tanpa suara.** Dengan `ear` diganti versi palsu yang mengembalikan
+teks tetap, seluruh alur dari pemicu sampai jawaban bisa dijalankan berulang di
+dalam pengujian otomatis, tanpa mikrofon dan tanpa Chrome.
 
 **Manual.** Kualitas pendengaran bahasa Indonesia campur, kewajaran suara
-balasan, dan kenyamanan hotkey hanya bisa dinilai dengan dipakai langsung.
+balasan, kenyamanan hotkey, dan pemakaian kuota per perintah hanya bisa dinilai
+dengan dipakai langsung.
 
 ## 9. Di luar lingkup v1
-
-Sengaja ditinggalkan agar alur dasarnya bisa dibuktikan dulu:
 
 - Wake word ("Hey Jarvis") — mikrofon selalu aktif, jauh lebih rumit
 - Kendali aplikasi desktop dan mouse
@@ -233,13 +312,24 @@ Claude in Chrome, di luar proyek ini.
 
 ## 10. Kriteria sukses
 
-v1 dianggap berhasil kalau, setelah dipakai satu minggu:
+v1 berhasil kalau, setelah dipakai satu minggu:
 
 1. Pengguna memakainya tanpa diminta, karena lebih cepat daripada mengetik.
 2. Pengenalan suara menangkap perintah bahasa Indonesia campur dengan benar
    pada sebagian besar percobaan.
 3. Tidak pernah terjadi perubahan berkas yang tidak diinginkan.
-4. Waktu dari melepas tombol sampai agent mulai bekerja terasa singkat.
+4. Pemakaian kuota tidak mengganggu kerja coding harian di Claude Code.
+5. Ketergantungan pada tab Chrome tidak terasa merepotkan sehari-hari.
 
 Kriteria pertama yang paling menentukan. Kalau alat ini dibuat lalu tidak
 dipakai, tambahan fitur tidak akan memperbaikinya — yang salah asumsi dasarnya.
+
+---
+
+## Lampiran: sumber yang diverifikasi
+
+- [Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
+  — dasar keputusan 5.1
+- Diperiksa langsung di mesin pengguna pada 2026-09-02: tidak ada
+  `ANTHROPIC_API_KEY`, otentikasi lewat `.claude/.credentials.json`, CLI
+  `claude` mendukung `-p/--print`.
