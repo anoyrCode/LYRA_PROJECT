@@ -4,7 +4,7 @@ import pytest
 
 import jarvis.main
 from jarvis.agent import Hasil
-from jarvis.main import satu_putaran, sesi_kedaluwarsa
+from jarvis.main import satu_putaran, sebut_hotkey, sesi_kedaluwarsa
 
 
 @pytest.fixture(autouse=True)
@@ -15,29 +15,6 @@ def jangan_tulis_log_asli(monkeypatch):
     membuat log tidak bisa dipercaya saat menelusuri masalah nyata.
     """
     monkeypatch.setattr(jarvis.main, "_catat", lambda baris: None)
-
-
-class TelingaPalsu:
-    def __init__(self, teks):
-        self.teks, self.terhubung = teks, True
-
-    async def dengar(self, batas_detik=10.0):
-        return self.teks
-
-
-class TelingaPutus:
-    terhubung = False
-    alamat_halaman = "http://localhost:8766/"
-
-    async def dengar(self, batas_detik=10.0):
-        raise ConnectionError("Tab telinga tidak terhubung.")
-
-
-class TelingaBisu:
-    terhubung = True
-
-    async def dengar(self, batas_detik=10.0):
-        raise TimeoutError("Tidak ada suara yang tertangkap.")
 
 
 class OtakPalsu:
@@ -56,17 +33,19 @@ class OtakMeledak:
         raise RuntimeError("proses otak mati")
 
 
-class JendelaPalsu:
+class TampilanPalsu:
     def __init__(self):
-        self.status, self.keadaan, self.dengar_teks, self.detail = [], [], [], []
+        self.status, self.keadaan = [], []
+        self.ucapan, self.jawaban, self.detail, self.kaki = [], [], [], []
 
-    def set_status(self, t, keadaan="diam"):
+    async def set_status(self, t, keadaan="diam"):
         self.status.append(t)
         self.keadaan.append(keadaan)
 
-    def set_dengar(self, t): self.dengar_teks.append(t)
-    def set_detail(self, t): self.detail.append(t)
-    def set_kaki(self, t): pass
+    async def set_dengar(self, t): self.ucapan.append(t)
+    async def set_jawaban(self, t): self.jawaban.append(t)
+    async def set_detail(self, t): self.detail.append(t)
+    async def set_kaki(self, t): self.kaki.append(t)
 
 
 class Konfig:
@@ -87,44 +66,28 @@ def perekam():
 
 async def test_alur_penuh_mengucapkan_ringkasan():
     diucapkan, ucap = perekam()
-    otak, jendela = OtakPalsu(), JendelaPalsu()
-    await satu_putaran(otak, TelingaPalsu("perbaiki error"), jendela, Konfig(), ucap)
+    otak, tampilan = OtakPalsu(), TampilanPalsu()
+    await satu_putaran(otak, tampilan, Konfig(), ucap, "perbaiki error")
 
     assert otak.diterima == ["perbaiki error"]
     assert diucapkan == ["Sudah diperbaiki."]
-    assert "Detail panjang." in jendela.detail
+    assert tampilan.jawaban == ["Sudah diperbaiki."]
+    assert "Detail panjang." in tampilan.detail
 
 
-async def test_teks_dengar_ditampilkan_sebelum_dikerjakan():
+async def test_ucapan_ditampilkan_sebelum_dikerjakan():
     _, ucap = perekam()
-    jendela = JendelaPalsu()
-    await satu_putaran(OtakPalsu(), TelingaPalsu("halo"), jendela, Konfig(), ucap)
-    assert "halo" in jendela.dengar_teks
-
-
-async def test_telinga_putus_diucapkan_dan_otak_tidak_dipanggil():
-    diucapkan, ucap = perekam()
-    otak = OtakPalsu()
-    await satu_putaran(otak, TelingaPutus(), JendelaPalsu(), Konfig(), ucap)
-
-    assert otak.diterima == []
-    assert any("telinga" in t.lower() for t in diucapkan)
-
-
-async def test_tidak_terdengar_diucapkan():
-    diucapkan, ucap = perekam()
-    otak = OtakPalsu()
-    await satu_putaran(otak, TelingaBisu(), JendelaPalsu(), Konfig(), ucap)
-
-    assert otak.diterima == []
-    assert any("terdengar" in t.lower() for t in diucapkan)
+    tampilan = TampilanPalsu()
+    await satu_putaran(OtakPalsu(), tampilan, Konfig(), ucap, "halo")
+    assert tampilan.ucapan == ["halo"]
 
 
 async def test_suara_kosong_tidak_memanggil_otak():
-    _, ucap = perekam()
+    diucapkan, ucap = perekam()
     otak = OtakPalsu()
-    await satu_putaran(otak, TelingaPalsu("   "), JendelaPalsu(), Konfig(), ucap)
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "   ")
     assert otak.diterima == []
+    assert any("terdengar" in t.lower() for t in diucapkan)
 
 
 async def test_penolakan_diucapkan_bukan_didiamkan():
@@ -133,44 +96,33 @@ async def test_penolakan_diucapkan_bukan_didiamkan():
         ringkasan="Saya tidak bisa menjalankan perintah lewat suara.",
         detail="", ditolak=["Bash"],
     ))
-    await satu_putaran(otak, TelingaPalsu("hapus semua"),
-                       JendelaPalsu(), Konfig(), ucap)
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "hapus semua")
     assert diucapkan and "tidak bisa" in diucapkan[0].lower()
 
 
-async def test_lampu_menyala_mendengar_lalu_kembali_diam():
+async def test_lampu_menyala_kerja_lalu_kembali_diam():
     _, ucap = perekam()
-    jendela = JendelaPalsu()
-    await satu_putaran(OtakPalsu(), TelingaPalsu("halo"), jendela, Konfig(), ucap)
-    assert jendela.keadaan[0] == "dengar"
-    assert "kerja" in jendela.keadaan
-    assert jendela.keadaan[-1] == "diam"
-
-
-async def test_lampu_merah_saat_telinga_putus():
-    _, ucap = perekam()
-    jendela = JendelaPalsu()
-    await satu_putaran(OtakPalsu(), TelingaPutus(), jendela, Konfig(), ucap)
-    assert jendela.keadaan[-1] == "gagal"
+    tampilan = TampilanPalsu()
+    await satu_putaran(OtakPalsu(), tampilan, Konfig(), ucap, "halo")
+    assert "kerja" in tampilan.keadaan
+    assert tampilan.keadaan[-1] == "diam"
 
 
 async def test_otak_gagal_tidak_menjatuhkan_putaran():
     diucapkan, ucap = perekam()
-    jendela = JendelaPalsu()
-    # Tidak boleh melempar keluar — JARVIS harus kembali menunggu hotkey.
-    await satu_putaran(OtakMeledak(), TelingaPalsu("apa saja"),
-                       jendela, Konfig(), ucap)
+    tampilan = TampilanPalsu()
+    # Tidak boleh melempar keluar — JARVIS harus kembali menunggu pemicu.
+    await satu_putaran(OtakMeledak(), tampilan, Konfig(), ucap, "apa saja")
     assert diucapkan, "kegagalan harus terdengar, bukan didiamkan"
-    assert jendela.detail, "jejak kegagalan harus muncul di layar"
+    assert tampilan.detail, "jejak kegagalan harus muncul di layar"
+    assert tampilan.keadaan[-1] == "gagal"
 
 
 def test_hotkey_ditulis_agar_bisa_dibaca_orang():
-    from jarvis.main import sebut_hotkey
     assert sebut_hotkey("<ctrl>+<alt>+<space>") == "Ctrl+Alt+Spasi"
 
 
 def test_hotkey_huruf_biasa_jadi_huruf_besar():
-    from jarvis.main import sebut_hotkey
     assert sebut_hotkey("<ctrl>+<shift>+j") == "Ctrl+Shift+J"
 
 

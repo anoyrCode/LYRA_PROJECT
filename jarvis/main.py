@@ -1,17 +1,17 @@
-"""Titik masuk JARVIS: merangkai telinga, otak, suara, dan jendela."""
+"""Titik masuk JARVIS: merangkai telinga, otak, suara, dan tampilan."""
 from __future__ import annotations
 
 import asyncio
 import datetime as dt
 import sys
-import threading
 from pathlib import Path
 
-from jarvis import tts, ui
+from jarvis import tts
 from jarvis.agent import Otak
 from jarvis.config import muat, periksa_api_key
 from jarvis.ear import Telinga
 from jarvis.hotkey import Pendengar
+from jarvis.ui import Tampilan
 
 AKAR = Path(__file__).resolve().parent.parent
 BERKAS_KONFIG = AKAR / "config" / "jarvis.toml"
@@ -27,8 +27,8 @@ def _catat(baris: str) -> None:
 def sebut_hotkey(kombinasi: str) -> str:
     """Ubah kombinasi gaya pynput jadi tulisan yang bisa dibaca orang.
 
-    "<ctrl>+<alt>+<space>" tidak berarti apa-apa bagi pengguna; "Ctrl+Alt+Spasi"
-    berarti.
+    "<ctrl>+<alt>+<space>" tidak berarti apa-apa bagi pengguna;
+    "Ctrl+Alt+Spasi" berarti.
     """
     nama = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "cmd": "Win",
             "space": "Spasi", "enter": "Enter", "tab": "Tab"}
@@ -50,56 +50,39 @@ def sesi_kedaluwarsa(terakhir: float | None, menit: int, sekarang: float) -> boo
     return (sekarang - terakhir) > menit * 60
 
 
-async def satu_putaran(otak, telinga, jendela, konfig, ucap) -> None:
-    """Satu siklus: dengar, kerjakan, jawab.
+async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
+    """Kerjakan satu perintah lalu jawab.
 
-    Tidak boleh melempar keluar. Apa pun yang gagal, JARVIS harus kembali
-    menunggu hotkey berikutnya.
+    Menerima teks yang sudah terdengar, dari jalur mana pun — hotkey maupun
+    tombol di halaman. Tidak boleh melempar keluar: apa pun yang gagal,
+    JARVIS harus kembali menunggu pemicu berikutnya.
     """
-    try:
-        jendela.set_status("mendengar", "dengar")
-        teks = await telinga.dengar()
-    except ConnectionError:
-        jendela.set_status("telinga putus", "gagal")
-        jendela.set_detail(
-            "Tab telinga tidak terhubung.\n\n"
-            "Buka halaman JARVIS di Chrome dan izinkan mikrofon.\n"
-            "Biarkan tabnya terbuka selama JARVIS dipakai."
-        )
-        await ucap("Telinga tidak terhubung. Buka halaman JARVIS di Chrome.",
-                   konfig.suara)
-        _catat("GAGAL: telinga tidak terhubung")
-        return
-    except TimeoutError:
-        jendela.set_status("tidak terdengar", "diam")
-        await ucap("Tidak terdengar.", konfig.suara)
-        return
-
     if not teks.strip():
-        jendela.set_status("tidak terdengar", "diam")
+        await tampilan.set_status("tidak terdengar", "diam")
         await ucap("Tidak terdengar.", konfig.suara)
         return
 
-    jendela.set_dengar(teks)
-    jendela.set_status("mengerjakan", "kerja")
+    await tampilan.set_dengar(teks)
+    await tampilan.set_status("mengerjakan", "kerja")
     _catat(f"DENGAR: {teks}")
 
     try:
         hasil = await otak.jalankan(teks)
     except asyncio.TimeoutError:
-        jendela.set_status("terlalu lama", "gagal")
+        await tampilan.set_status("terlalu lama", "gagal")
         await ucap("Perintahnya terlalu lama, saya hentikan.", konfig.suara)
         _catat("GAGAL: batas waktu habis")
         return
     except Exception as e:
-        jendela.set_status("gagal", "gagal")
-        jendela.set_detail(repr(e))
+        await tampilan.set_status("gagal", "gagal")
+        await tampilan.set_detail(repr(e))
         await ucap("Ada yang gagal, detailnya di layar.", konfig.suara)
         _catat(f"GAGAL: {e!r}")
         return
 
-    jendela.set_detail(hasil.detail or hasil.ringkasan)
-    jendela.set_status("siap", "diam")
+    await tampilan.set_jawaban(hasil.ringkasan)
+    await tampilan.set_detail(hasil.detail or "(tidak ada detail)")
+    await tampilan.set_status("siap", "diam")
     _catat(f"HASIL: {hasil.ringkasan}")
     await ucap(hasil.ringkasan, konfig.suara)
 
@@ -111,61 +94,76 @@ async def jalankan() -> None:
         sys.exit(1)
 
     konfig = muat(BERKAS_KONFIG)
-    jendela = ui.Jendela()
-    telinga = Telinga(konfig.port, konfig.bahasa,
-                      tombol=sebut_hotkey(konfig.kombinasi))
+    tombol = sebut_hotkey(konfig.kombinasi)
+
+    telinga = Telinga(konfig.port, konfig.bahasa, tombol=tombol)
     await telinga.mulai()
+    tampilan = Tampilan(telinga)
 
     otak = Otak(konfig)
     await otak.nyalakan()
 
-    tombol = sebut_hotkey(konfig.kombinasi)
-    jendela.set_status("siap", "diam")
-    jendela.set_detail(
-        f"Tekan {tombol} dari mana saja, lalu bicara.\n"
-        f"Tidak perlu mengklik jendela ini dulu.\n\n"
-        f"Telinga  {telinga.alamat_halaman}\n"
-        f"         Buka di Chrome, izinkan mikrofon,\n"
-        f"         biarkan tabnya terbuka.\n\n"
-        f"Berhenti Ctrl+C di terminal, atau klik × di atas."
-    )
-    jendela.set_kaki(
-        f"{konfig.proyek_aktif.name.upper()}   ·   {konfig.model.upper()}"
-        f"   ·   {tombol.upper()}"
-    )
-    print(f"JARVIS siap. Tekan {tombol} lalu bicara.")
-    print(f"Buka {telinga.alamat_halaman} di Chrome dan izinkan mikrofon.")
+    print(f"\n  JARVIS siap.")
+    print(f"  Buka {telinga.alamat_halaman} di Chrome, izinkan mikrofon.")
+    print(f"  Klik tombolnya, atau tekan {tombol} dari mana saja.")
+    print(f"  Berhenti: Ctrl+C\n")
     _catat(f"MULAI: hotkey {tombol}, telinga {telinga.alamat_halaman}")
 
-    antre: asyncio.Queue[None] = asyncio.Queue()
     loop = asyncio.get_running_loop()
+
+    async def picu_dengar():
+        """Hotkey ditekan: suruh halaman mulai mendengar."""
+        try:
+            await tampilan.set_status("mendengar", "dengar")
+            await telinga.minta_dengar()
+        except ConnectionError:
+            await tampilan.set_status("telinga putus", "gagal")
+            await ucap_aman("Telinga tidak terhubung. Buka halaman JARVIS di Chrome.")
+            _catat("GAGAL: telinga tidak terhubung")
+
+    async def ucap_aman(teks: str):
+        await tts.ucapkan(teks, konfig.suara)
+
     pendengar = Pendengar(
         konfig.kombinasi,
-        lambda: loop.call_soon_threadsafe(antre.put_nowait, None),
+        lambda: loop.call_soon_threadsafe(
+            lambda: asyncio.create_task(picu_dengar())
+        ),
     )
     pendengar.mulai()
 
-    # tkinter harus dipompa dari loop asyncio; ia tidak punya mainloop sendiri
-    # di sini karena putaran utamanya milik asyncio.
-    async def pompa_jendela():
+    # Halaman baru terhubung setelah pengguna membukanya; kirim keterangan
+    # kaki sekali di awal dan tiap kali tersambung ulang.
+    async def sapa_halaman():
+        pernah = False
         while True:
-            jendela.akar.update()
-            await asyncio.sleep(0.05)
+            if telinga.terhubung and not pernah:
+                await tampilan.set_kaki(
+                    f"{konfig.proyek_aktif.name} · {konfig.model} · {tombol}"
+                )
+                await tampilan.set_status("siap", "diam")
+                pernah = True
+            elif not telinga.terhubung:
+                pernah = False
+            await asyncio.sleep(1)
 
-    pompa = asyncio.create_task(pompa_jendela())
+    penyapa = asyncio.create_task(sapa_halaman())
 
+    # Satu tempat menunggu untuk kedua jalur: hotkey menyuruh halaman
+    # mendengar, tombol memulainya sendiri, dan keduanya berakhir di sini
+    # sebagai teks.
     terakhir: float | None = None
     try:
         while True:
-            await antre.get()
+            teks = await telinga.tunggu_teks()
             sekarang = loop.time()
             if sesi_kedaluwarsa(terakhir, konfig.menit_kedaluwarsa, sekarang):
                 await otak.mulai_baru()
                 _catat("SESI: konteks dibuang karena kedaluwarsa")
-            await satu_putaran(otak, telinga, jendela, konfig, tts.ucapkan)
+            await satu_putaran(otak, tampilan, konfig, tts.ucapkan, teks)
             terakhir = loop.time()
     finally:
-        pompa.cancel()
+        penyapa.cancel()
         pendengar.berhenti()
         await otak.matikan()
         await telinga.tutup()

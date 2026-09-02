@@ -65,6 +65,44 @@ async def test_tanpa_klien_maka_menolak_mendengar():
         await t.tutup()
 
 
+async def test_tombol_halaman_juga_sampai_ke_python():
+    """Jalur tombol: halaman mengirim teks tanpa diminta lebih dulu.
+    Keduanya harus bertemu di tempat tunggu yang sama."""
+    t = Telinga(port=PORT + 7, bahasa="id-ID")
+    await t.mulai()
+    try:
+        async with connect(f"ws://127.0.0.1:{PORT + 7}") as ws:
+            await asyncio.sleep(0.1)
+            await ws.send(json.dumps({"teks": "dari tombol"}))
+            assert await t.tunggu_teks(batas_detik=3) == "dari tombol"
+    finally:
+        await t.tutup()
+
+
+async def test_kirim_tanpa_klien_tidak_meledak():
+    """Halaman belum dibuka bukan alasan JARVIS berhenti."""
+    t = Telinga(port=PORT + 8, bahasa="id-ID")
+    await t.mulai()
+    try:
+        await t.kirim({"keadaan": "diam"})      # tidak boleh melempar
+    finally:
+        await t.tutup()
+
+
+async def test_kirim_sampai_ke_halaman():
+    t = Telinga(port=PORT + 9, bahasa="id-ID")
+    await t.mulai()
+    try:
+        async with connect(f"ws://127.0.0.1:{PORT + 9}") as ws:
+            await asyncio.sleep(0.1)
+            await t.kirim({"keadaan": "kerja", "status": "mengerjakan"})
+            data = json.loads(await asyncio.wait_for(ws.recv(), timeout=3))
+            assert data["keadaan"] == "kerja"
+            assert data["status"] == "mengerjakan"
+    finally:
+        await t.tutup()
+
+
 async def test_sisa_teks_lama_dibuang():
     """Hasil dengar yang datang terlambat tidak boleh dipakai untuk perintah
     berikutnya — itu akan membuat JARVIS mengerjakan hal yang salah."""
@@ -94,10 +132,13 @@ async def test_halaman_telinga_dilayani():
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT + 6}/", timeout=3) as r:
             isi = r.read().decode("utf-8")
-        assert "Telinga JARVIS" in isi
+        assert "<title>JARVIS</title>" in isi
+        assert 'id="bicara"' in isi              # tombol tekan-untuk-bicara ada
         assert str(PORT + 5) in isi              # port WebSocket disisipkan
         assert "id-ID" in isi
         assert "Ctrl+Alt+Spasi" in isi           # tombol disisipkan
-        assert "__" not in isi                   # tidak ada placeholder tersisa
+        assert "__PORT_WS__" not in isi          # tidak ada placeholder tersisa
+        assert "__BAHASA__" not in isi
+        assert "__TOMBOL__" not in isi
     finally:
         await t.tutup()

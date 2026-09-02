@@ -92,7 +92,22 @@ class Telinga:
             if self._klien is ws:
                 self._klien = None
 
-    async def dengar(self, batas_detik: float = 10.0) -> str:
+    async def kirim(self, data: dict) -> None:
+        """Kirim pembaruan ke halaman. Diam saja kalau tab belum terbuka —
+        kehilangan pembaruan tampilan tidak boleh menjatuhkan JARVIS."""
+        if not self.terhubung:
+            return
+        try:
+            await self._klien.send(json.dumps(data))
+        except Exception:
+            pass
+
+    async def minta_dengar(self) -> None:
+        """Suruh halaman mulai mendengar.
+
+        Dipakai jalur hotkey. Jalur tombol tidak lewat sini — halaman mulai
+        sendiri lalu mengirim teksnya, dan keduanya bertemu di tunggu_teks.
+        """
         if not self.terhubung:
             raise ConnectionError(
                 f"Tab telinga tidak terhubung. Buka {self.alamat_halaman} di Chrome."
@@ -105,10 +120,20 @@ class Telinga:
         await self._klien.send(
             json.dumps({"perintah": "dengar", "bahasa": self.bahasa})
         )
+
+    async def tunggu_teks(self, batas_detik: float | None = None) -> str:
+        """Tunggu teks dari halaman, dari jalur mana pun."""
+        if batas_detik is None:
+            return await self._masuk.get()
         try:
             return await asyncio.wait_for(self._masuk.get(), timeout=batas_detik)
         except asyncio.TimeoutError as e:
             raise TimeoutError("Tidak ada suara yang tertangkap.") from e
+
+    async def dengar(self, batas_detik: float = 10.0) -> str:
+        """Minta halaman mendengar lalu tunggu hasilnya."""
+        await self.minta_dengar()
+        return await self.tunggu_teks(batas_detik)
 
     async def tutup(self) -> None:
         if self._http is not None:
