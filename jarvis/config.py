@@ -21,6 +21,7 @@ class Konfigurasi:
     proyek_aktif: Path
     daftar_proyek: list[Path] = field(default_factory=list)
     watak: str = ""
+    berkas_watak: Path | None = None
 
     def set_proyek_aktif(self, path: Path) -> None:
         """Ganti proyek aktif dan simpan ke berkas konfigurasi."""
@@ -64,13 +65,17 @@ def muat(path: Path) -> Konfigurasi:
 
     # Watak disimpan di berkas terpisah supaya bisa disunting tanpa menyentuh
     # kode maupun konfigurasi. Tidak ada berkasnya berarti tanpa watak khusus.
-    berkas_watak = path.parent / "watak.md"
-    watak = (
-        berkas_watak.read_text(encoding="utf-8") if berkas_watak.is_file() else ""
-    )
+    #
+    # Path-nya ikut disimpan karena isinya TIDAK BOLEH dikirim sebagai argumen
+    # baris perintah: di Windows `claude` adalah berkas batch, dan batch tidak
+    # bisa menerima argumen yang mengandung baris baru — prosesnya mati diam
+    # tanpa pesan apa pun. Lihat agent.py.
+    berkas = path.parent / "watak.md"
+    ada = berkas.is_file()
 
     return Konfigurasi(
-        watak=watak,
+        watak=berkas.read_text(encoding="utf-8") if ada else "",
+        berkas_watak=berkas if ada else None,
         sumber=Path(path),
         kombinasi=data["hotkey"]["kombinasi"],
         model=data["otak"]["model"],

@@ -73,11 +73,17 @@ class Otak:
         self.konfig = konfig
         self._proc: asyncio.subprocess.Process | None = None
 
-    async def nyalakan(self) -> None:
-        # Watak ditambahkan ke prompt bawaan, bukan menggantinya, supaya
-        # kemampuan codingnya tetap utuh — yang berubah cuma cara bicaranya.
-        watak = ["--append-system-prompt", self.konfig.watak] if self.konfig.watak else []
-        self._proc = await asyncio.create_subprocess_exec(
+    def susun_perintah(self) -> list[str]:
+        """Susun baris perintah untuk menyalakan otak.
+
+        Dipisah dari nyalakan() supaya bisa diperiksa tanpa menjalankan apa pun.
+        """
+        watak = (
+            ["--append-system-prompt-file", str(self.konfig.berkas_watak)]
+            if self.konfig.berkas_watak
+            else []
+        )
+        return [
             cari_claude(), "-p",
             *watak,
             "--input-format", "stream-json",
@@ -94,6 +100,11 @@ class Otak:
             "--allowedTools", *daftar_tool(self.konfig.proyek_aktif),
             "--verbose",
             "--model", self.konfig.model,
+        ]
+
+    async def nyalakan(self) -> None:
+        self._proc = await asyncio.create_subprocess_exec(
+            *self.susun_perintah(),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,

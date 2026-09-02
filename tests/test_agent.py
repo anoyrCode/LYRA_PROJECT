@@ -1,4 +1,42 @@
-from jarvis.agent import ambil_ringkasan, cari_claude, pesan_penolakan
+from pathlib import Path
+
+from jarvis.agent import Otak, ambil_ringkasan, cari_claude, pesan_penolakan
+
+
+class KonfigPalsu:
+    model = "haiku"
+    batas_detik = 60
+    proyek_aktif = Path("C:/Users/ASUS/JARVIS")
+
+    def __init__(self, berkas_watak=None):
+        self.berkas_watak = berkas_watak
+
+
+def test_tidak_ada_argumen_yang_mengandung_baris_baru():
+    """Di Windows, `claude` adalah berkas batch dan batch tidak bisa menerima
+    argumen berisi baris baru — prosesnya mati diam tanpa pesan apa pun.
+    Ini pernah terjadi saat isi watak dikirim langsung sebagai argumen."""
+    perintah = Otak(KonfigPalsu(Path("config/watak.md"))).susun_perintah()
+    for arg in perintah:
+        assert "\n" not in arg, f"argumen mengandung baris baru: {arg[:60]!r}"
+        assert "\r" not in arg
+
+
+def test_watak_dikirim_sebagai_path_bukan_isi():
+    perintah = Otak(KonfigPalsu(Path("config/watak.md"))).susun_perintah()
+    assert "--append-system-prompt-file" in perintah
+    assert "--append-system-prompt" not in perintah      # bentuk isi, berbahaya
+
+
+def test_tanpa_berkas_watak_tidak_ada_flagnya():
+    perintah = Otak(KonfigPalsu(None)).susun_perintah()
+    assert not any(a.startswith("--append-system-prompt") for a in perintah)
+
+
+def test_pengaman_wajib_selalu_terpasang():
+    perintah = Otak(KonfigPalsu(None)).susun_perintah()
+    for wajib in ("--restricted", "--permission-mode", "manual", "--allowedTools"):
+        assert wajib in perintah
 
 
 def test_ringkasan_diambil_dari_kalimat_terakhir():
