@@ -126,6 +126,21 @@ async def test_sisa_teks_lama_dibuang():
         await t.tutup()
 
 
+async def test_halaman_bisa_diminta_berkali_kali():
+    """HTTPServer biasa mengunci saat satu koneksi ditahan terbuka — persis
+    yang dilakukan Chrome. Server harus berulir."""
+    t = Telinga(port=PORT + 10, bahasa="id-ID")
+    await t.mulai()
+    try:
+        for _ in range(3):
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{PORT + 11}/", timeout=3
+            ) as r:
+                assert r.status == 200
+    finally:
+        await t.tutup()
+
+
 async def test_halaman_telinga_dilayani():
     t = Telinga(port=PORT + 5, bahasa="id-ID", tombol="Ctrl+Alt+Spasi")
     await t.mulai()

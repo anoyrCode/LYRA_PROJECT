@@ -16,7 +16,7 @@ import asyncio
 import json
 import threading
 from functools import partial
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from websockets.asyncio.server import serve
@@ -58,7 +58,7 @@ class Telinga:
         self.tombol = tombol
         self._klien = None
         self._server = None
-        self._http: HTTPServer | None = None
+        self._http: ThreadingHTTPServer | None = None
         self._masuk: asyncio.Queue[str] = asyncio.Queue()
 
     @property
@@ -71,7 +71,10 @@ class Telinga:
 
     async def mulai(self) -> None:
         self._server = await serve(self._tangani, "127.0.0.1", self.port)
-        self._http = HTTPServer(
+        # Berulir: HTTPServer biasa hanya melayani satu koneksi pada satu
+        # waktu, dan Chrome menahan koneksinya tetap terbuka — permintaan
+        # berikutnya jadi terkunci sampai tab ditutup.
+        self._http = ThreadingHTTPServer(
             ("127.0.0.1", self.port + 1),
             partial(_Handler, port_ws=self.port, bahasa=self.bahasa,
                     tombol=self.tombol),

@@ -82,14 +82,22 @@
 
   /* ---------- tombol bicara ---------- */
 
+  /* Panggung menyusut begitu ada percakapan: saat belum ada apa-apa, tombol
+     memang satu-satunya yang perlu dilakukan, jadi ia boleh besar. Setelah
+     ada isi, ruangnya diserahkan ke isi. */
   .panggung {
     display: flex; flex-direction: column; align-items: center;
     padding: 3.2rem 0 2.6rem;
+    transition: padding .5s cubic-bezier(.4, 0, .2, 1);
   }
+  .ada-isi .panggung { padding: 1.5rem 0 1.3rem; }
 
   .tombol {
     position: relative;
     width: 132px; height: 132px;
+    /* --getar diisi dari level mikrofon yang sebenarnya, bukan animasi
+       berjadwal. Lihat pantau_suara() di bawah. */
+    --getar: 0;
     border: 0; border-radius: 50%;
     cursor: pointer;
     background:
@@ -101,9 +109,12 @@
       0 0 0 1px var(--rule);
     display: grid; place-items: center;
     transition: transform .18s cubic-bezier(.34, 1.4, .64, 1),
-                box-shadow .25s;
+                box-shadow .25s,
+                width .5s cubic-bezier(.4, 0, .2, 1),
+                height .5s cubic-bezier(.4, 0, .2, 1);
     -webkit-tap-highlight-color: transparent;
   }
+  .ada-isi .tombol { width: 92px; height: 92px; }
   .tombol:hover { transform: translateY(-2px); }
   .tombol:active { transform: translateY(1px) scale(.985); }
   .tombol:focus-visible {
@@ -111,7 +122,8 @@
   }
   .tombol[disabled] { cursor: default; opacity: .45; }
 
-  /* Inti tombol: kapsul mikrofon. */
+  /* Inti tombol: kapsul mikrofon. Saat mendengar, ukurannya mengikuti level
+     suara Anda yang sebenarnya — bukan denyut berjadwal. */
   .inti {
     width: 46px; height: 46px; border-radius: 50%;
     background: radial-gradient(70% 70% at 38% 32%,
@@ -121,7 +133,13 @@
     box-shadow: 0 0 18px color-mix(in srgb, var(--aksen) 45%, transparent);
     transition: background .3s, box-shadow .3s, transform .25s;
   }
-  .dengar .inti { transform: scale(1.06); }
+  .ada-isi .inti { width: 34px; height: 34px; }
+  .dengar .inti {
+    transform: scale(calc(1 + var(--getar) * .55));
+    box-shadow: 0 0 calc(18px + var(--getar) * 34px)
+                color-mix(in srgb, var(--aksen) calc(45% + var(--getar) * 40%), transparent);
+    transition: transform .08s linear, box-shadow .08s linear;
+  }
 
   /* Gelombang keluar saat mendengar — sinyal yang merambat. */
   .gema {
@@ -177,13 +195,38 @@
     transition: color .3s;
   }
   .simpul:last-child { border-right: 0; }
-  .simpul.hidup { color: var(--amber); }
+  .simpul.hidup {
+    color: var(--amber);
+    background: color-mix(in srgb, var(--amber) 7%, transparent);
+  }
+  /* Garis tipis merambat di bawah simpul yang sedang aktif — arah kerja
+     terlihat bergerak, bukan cuma menyala. */
+  .simpul { position: relative; overflow: hidden; }
+  .simpul.hidup::after {
+    content: "";
+    position: absolute; left: 0; bottom: 0; height: 1px; width: 100%;
+    background: var(--amber);
+    animation: melintas 1.4s linear infinite;
+  }
+  @keyframes melintas {
+    from { transform: translateX(-100%); }
+    to   { transform: translateX(100%); }
+  }
 
   /* ---------- percakapan ---------- */
 
-  .aliran { flex: 1; padding: 1.6rem 0 1rem; min-height: 120px; }
+  .aliran {
+    flex: 1;
+    padding: 1.4rem 0 .8rem;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .aliran::-webkit-scrollbar { width: 8px; }
+  .aliran::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 4px; }
+  .aliran::-webkit-scrollbar-track { background: transparent; }
 
-  .giliran { margin-bottom: 1.5rem; }
+  .giliran { margin-bottom: 1.15rem; }
+  .giliran:last-child { margin-bottom: 0; }
   .siapa {
     font-size: 9px; letter-spacing: .2em; text-transform: uppercase;
     color: var(--faint);
@@ -340,7 +383,50 @@
     clearInterval(jamTimer); jamTimer = null;
   }
 
+  /* ---------- level mikrofon ---------- */
+  /* Tombolnya membesar mengikuti keras suara Anda yang sebenarnya. Ini yang
+     membedakan benda yang mendengarkan dari benda yang cuma berdenyut sendiri.
+     Kalau gagal — izin ditolak, perangkat sibuk — tombolnya tetap jalan,
+     hanya tanpa reaksi volume. */
+  let konteksAudio = null, penganalisa = null, arusMic = null, pantauan = null;
+
+  async function mulai_pantau() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try {
+      if (!konteksAudio) {
+        arusMic = await navigator.mediaDevices.getUserMedia({ audio: true });
+        konteksAudio = new (window.AudioContext || window.webkitAudioContext)();
+        penganalisa = konteksAudio.createAnalyser();
+        penganalisa.fftSize = 512;
+        penganalisa.smoothingTimeConstant = .75;
+        konteksAudio.createMediaStreamSource(arusMic).connect(penganalisa);
+      }
+      if (konteksAudio.state === 'suspended') await konteksAudio.resume();
+
+      const data = new Uint8Array(penganalisa.frequencyBinCount);
+      let halus = 0;
+      const putar = () => {
+        penganalisa.getByteTimeDomainData(data);
+        let jumlah = 0;
+        for (const v of data) { const d = (v - 128) / 128; jumlah += d * d; }
+        // Akar rata-rata kuadrat, dinaikkan supaya bicara normal terlihat.
+        const rms = Math.min(1, Math.sqrt(jumlah / data.length) * 6);
+        halus += (rms - halus) * .35;          // redam supaya tidak gemetar
+        bicaraEl.style.setProperty('--getar', halus.toFixed(3));
+        pantauan = requestAnimationFrame(putar);
+      };
+      putar();
+    } catch (_) { /* tanpa reaksi volume, sisanya tetap jalan */ }
+  }
+
+  function henti_pantau() {
+    if (pantauan) cancelAnimationFrame(pantauan);
+    pantauan = null;
+    bicaraEl.style.setProperty('--getar', 0);
+  }
+
   function giliran(siapa, teks, kelas) {
+    akar.classList.add('ada-isi');
     const kotak = document.createElement('div');
     kotak.className = 'giliran masuk';
     const label = document.createElement('div');
@@ -400,7 +486,7 @@
     r.continuous = false;
     r.interimResults = false;
 
-    r.onstart  = () => keadaan('dengar', 'mendengar');
+    r.onstart  = () => { keadaan('dengar', 'mendengar'); mulai_pantau(); };
     r.onresult = (e) => {
       const teks = e.results[0][0].transcript.trim();
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -408,9 +494,13 @@
       }
     };
     r.onerror  = (e) => {
+      henti_pantau();
       keadaan('diam', e.error === 'no-speech' ? 'tidak terdengar' : 'gagal: ' + e.error);
     };
-    r.onend    = () => { if (akar.classList.contains('dengar')) keadaan('kerja', 'memproses'); };
+    r.onend    = () => {
+      henti_pantau();
+      if (akar.classList.contains('dengar')) keadaan('kerja', 'memproses');
+    };
 
     try { r.start(); } catch (_) { /* sudah jalan */ }
   }
