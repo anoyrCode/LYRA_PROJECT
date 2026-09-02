@@ -144,6 +144,16 @@ async def test_otak_gagal_tidak_menjatuhkan_putaran():
     assert jendela.detail, "jejak kegagalan harus muncul di layar"
 
 
+def test_hotkey_ditulis_agar_bisa_dibaca_orang():
+    from jarvis.main import sebut_hotkey
+    assert sebut_hotkey("<ctrl>+<alt>+<space>") == "Ctrl+Alt+Spasi"
+
+
+def test_hotkey_huruf_biasa_jadi_huruf_besar():
+    from jarvis.main import sebut_hotkey
+    assert sebut_hotkey("<ctrl>+<shift>+j") == "Ctrl+Shift+J"
+
+
 def test_sesi_pertama_belum_kedaluwarsa():
     assert sesi_kedaluwarsa(None, menit=15, sekarang=1000.0) is False
 

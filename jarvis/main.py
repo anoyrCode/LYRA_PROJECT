@@ -24,6 +24,21 @@ def _catat(baris: str) -> None:
         f.write(f"{dt.datetime.now():%H:%M:%S} {baris}\n")
 
 
+def sebut_hotkey(kombinasi: str) -> str:
+    """Ubah kombinasi gaya pynput jadi tulisan yang bisa dibaca orang.
+
+    "<ctrl>+<alt>+<space>" tidak berarti apa-apa bagi pengguna; "Ctrl+Alt+Spasi"
+    berarti.
+    """
+    nama = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "cmd": "Win",
+            "space": "Spasi", "enter": "Enter", "tab": "Tab"}
+    bagian = []
+    for potong in kombinasi.split("+"):
+        potong = potong.strip().strip("<>")
+        bagian.append(nama.get(potong.lower(), potong.upper()))
+    return "+".join(bagian)
+
+
 def sesi_kedaluwarsa(terakhir: float | None, menit: int, sekarang: float) -> bool:
     """True kalau percakapan sudah terlalu lama diam dan konteksnya perlu dibuang.
 
@@ -98,10 +113,20 @@ async def jalankan() -> None:
     otak = Otak(konfig)
     await otak.nyalakan()
 
-    pesan_siap = f"siap — buka {telinga.alamat_halaman} di Chrome"
-    jendela.set_status(pesan_siap)
-    print(pesan_siap)
-    _catat("MULAI: " + pesan_siap)
+    tombol = sebut_hotkey(konfig.kombinasi)
+    jendela.set_status(f"siap — tekan {tombol} lalu bicara")
+    jendela.set_detail(
+        f"Tekan {tombol} dari mana saja, lalu bicara.\n"
+        f"Tidak perlu mengklik jendela ini dulu.\n\n"
+        f"Telinga: buka {telinga.alamat_halaman} di Chrome\n"
+        f"dan izinkan mikrofon. Biarkan tabnya terbuka.\n\n"
+        f"Proyek aktif: {konfig.proyek_aktif}\n"
+        f"Model: {konfig.model}\n\n"
+        f"Berhenti: Ctrl+C di terminal."
+    )
+    print(f"JARVIS siap. Tekan {tombol} lalu bicara.")
+    print(f"Buka {telinga.alamat_halaman} di Chrome dan izinkan mikrofon.")
+    _catat(f"MULAI: hotkey {tombol}, telinga {telinga.alamat_halaman}")
 
     antre: asyncio.Queue[None] = asyncio.Queue()
     loop = asyncio.get_running_loop()
