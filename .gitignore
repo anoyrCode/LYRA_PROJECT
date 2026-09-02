@@ -1,0 +1,25 @@
+# Rahasia — jangan pernah masuk git
+.env
+.env.*
+config/secrets.toml
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Keluaran runtime
+logs/*
+!logs/.gitkeep
+*.wav
+*.mp3
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
