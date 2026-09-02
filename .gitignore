@@ -24,6 +24,9 @@ logs/*
 Thumbs.db
 desktop.ini
 
-# Folder sisa uji coba suara — berkasnya tetap di disk
-tes*/
-testing/
+# Folder sisa uji coba suara â€” berkasnya tetap di disk.
+# Sebutkan satu per satu, jangan pakai pola: "tes*/" juga cocok dengan
+# "tests/" dan diam-diam menyembunyikan berkas tes baru dari git.
+/tes 02/
+/tes 03/
+/testing/
