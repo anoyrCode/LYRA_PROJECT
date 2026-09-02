@@ -22,8 +22,11 @@ from jarvis.permissions import PENOLAKAN_RAMAH, daftar_tool
 BATAS_RINGKASAN = 200
 
 # --restricted membuang tool yang menjalankan perintah kecuali disebut di sini.
-# Sengaja sempit: tidak ada WebFetch, WebSearch, atau Task.
-TOOL_DIPAKAI = ["Bash", "Read", "Edit", "Write", "Glob", "Grep"]
+# Bash sengaja TIDAK disebut: dengan begitu agent tidak punya cara menjalankan
+# perintah shell sama sekali. Ini satu-satunya batas yang bisa JARVIS jamin
+# sendiri — daftar putih Bash(...) terbukti tidak menahan (lihat permissions.py
+# dan spikes/HASIL.md). Tidak ada WebFetch, WebSearch, atau Task juga.
+TOOL_DIPAKAI = ["Read", "Edit", "Write", "Glob", "Grep"]
 
 
 @dataclass

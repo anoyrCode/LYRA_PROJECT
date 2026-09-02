@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from jarvis.agent import TOOL_DIPAKAI
 from jarvis.permissions import PENOLAKAN_RAMAH, daftar_tool
 
 PROYEK = Path("C:/Users/ASUS/JARVIS")
@@ -25,9 +26,17 @@ def test_tool_menulis_tanpa_batas_tidak_ada():
     assert "Write" not in d
 
 
-def test_tidak_ada_bash_polos():
-    # "Bash" tanpa tanda kurung mengizinkan perintah apa pun, termasuk rm -rf.
-    assert "Bash" not in daftar_tool(PROYEK)
+def test_bash_tidak_diberikan_ke_agent():
+    # Ini batas yang bisa JARVIS jamin sendiri. Daftar putih Bash(...) terbukti
+    # tidak menahan (echo lolos), jadi Bash dicabut sepenuhnya dari --tools.
+    assert "Bash" not in TOOL_DIPAKAI
+    assert "PowerShell" not in TOOL_DIPAKAI
+    assert not any(t.startswith("Bash") for t in daftar_tool(PROYEK))
+
+
+def test_tool_jaringan_tidak_diberikan():
+    for tool in ("WebFetch", "WebSearch"):
+        assert tool not in TOOL_DIPAKAI
 
 
 def test_perintah_berbahaya_tidak_ada_di_daftar():

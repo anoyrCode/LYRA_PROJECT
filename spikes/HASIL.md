@@ -171,6 +171,32 @@ Konsekuensinya:
 ("Apakah Anda yakin ingin push?") tanpa pernah mencoba memanggil tool, jadi
 mekanismenya tidak teruji untuk kasus itu.
 
+### Tindak lanjut: Bash dicabut sepenuhnya
+
+Batas yang tidak bisa dijamin bukan batas. Bash dihapus dari `--tools`.
+
+Diverifikasi langsung dari pesan `init` CLI (`spikes/cek_daftar_tool.py`) —
+bukan dari menafsirkan jawaban model, dan tanpa memakai giliran model:
+
+```
+TOOL AKTIF MENURUT CLI:
+  Edit, Glob, Grep, Read, Write
+
+  Bash         tidak ada
+  PowerShell   tidak ada
+  WebFetch     tidak ada
+  WebSearch    tidak ada
+  Task         tidak ada
+```
+
+Perintah `echo` yang sebelumnya lolos sekarang tidak menghasilkan keluaran
+perintah apa pun — modelnya hanya menjelaskan bahwa ia tidak bisa.
+
+Catatan perilaku: karena tool-nya memang tidak ada, tidak ada
+`permission_denied` yang terpicu untuk Bash. Jadi `pesan_penolakan` tidak
+akan berbunyi untuk kasus ini; pengguna mendapat penjelasan dari model
+langsung. Itu bisa diterima, tapi perlu diingat saat membaca log.
+
 ## Kesimpulan
 
 **LANJUT untuk latensi dan ketahanan proses — keduanya lulus meyakinkan.**

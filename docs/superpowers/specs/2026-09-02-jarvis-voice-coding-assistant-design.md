@@ -268,11 +268,35 @@ menentukan adalah penilaian risiko bawaan Claude Code di bawah
 Batasan path pada `Edit(...)` dan `Write(...)` **terbukti bekerja** —
 penulisan di luar folder proyek ditolak.
 
-Jadi jaminan yang bisa diklaim: aksi yang merusak berkas atau memasang paket
-tertahan, dan penulisan di luar proyek tertahan. Yang **tidak** bisa diklaim:
-bahwa JARVIS mengendalikan sendiri daftar perintah shell yang boleh jalan.
-Batas itu milik Claude Code dan bisa berubah di versi berikutnya. Daftar putih
-tetap dipertahankan sebagai lapisan tambahan, bukan sebagai jaminan utama.
+**Keputusan yang diambil: Bash dicabut sepenuhnya.** Batas yang tidak bisa
+dijamin bukan batas. Karena pola `Bash(...)` tidak menentukan apa pun, tool
+Bash tidak diberikan ke agent sama sekali lewat `--tools`.
+
+Diverifikasi langsung dari pesan `init` CLI — bukan dari menafsirkan jawaban
+model. Tool yang aktif tepat lima:
+
+```
+Edit, Glob, Grep, Read, Write
+```
+
+Bash, PowerShell, WebFetch, WebSearch, dan Task tidak ada. Agent secara
+harfiah tidak punya cara menjalankan perintah shell atau menyentuh jaringan.
+
+Jaminan yang sekarang bisa diklaim:
+
+- Tidak ada perintah shell yang bisa dijalankan lewat suara — terbukti dari
+  daftar tool aktif, bukan dari perilaku model
+- Penulisan hanya di dalam folder proyek aktif — terbukti: penulisan ke luar
+  ditolak
+- Tidak ada akses jaringan
+
+Ongkosnya jujur: menjalankan test atau perintah git lewat suara **tidak
+tersedia di v1**. Pengguna mengetiknya sendiri di terminal. Itu tukaran yang
+disengaja — v1 bertujuan membuktikan bahwa perintah suara berguna untuk
+membaca, menjelaskan, dan memperbaiki kode, dan ketiganya tidak butuh shell.
+
+Kalau nanti terasa terlalu sempit, Bash bisa dikembalikan — tapi dengan
+kesadaran penuh bahwa batasnya akan kembali jadi milik Claude Code.
 
 Konsekuensinya jujur: aksi berbahaya dikerjakan sendiri oleh pengguna di luar
 JARVIS. Untuk v1 itu justru tepat. Maksud sebenarnya dari gerbang izin adalah
