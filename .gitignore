@@ -23,3 +23,7 @@ logs/*
 .idea/
 Thumbs.db
 desktop.ini
+
+# Folder sisa uji coba suara — berkasnya tetap di disk
+tes*/
+testing/
