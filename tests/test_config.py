@@ -18,7 +18,9 @@ port = 8765
 bahasa = "id-ID"
 
 [suara]
-nama = "id-ID-ArdiNeural"
+nama = "id-ID-GadisNeural"
+laju = "+15%"
+nada = "+55Hz"
 
 [sesi]
 menit_kedaluwarsa = 15
@@ -42,6 +44,19 @@ def test_membaca_nilai_dasar(berkas):
     assert k.port == 8765
     assert k.menit_kedaluwarsa == 15
     assert k.proyek_aktif == Path("C:/Users/ASUS/JARVIS")
+    assert k.laju == "+15%"
+    assert k.nada == "+55Hz"
+
+
+def test_konfigurasi_lama_tanpa_laju_dan_nada_tetap_terbaca(tmp_path):
+    """Konfigurasi yang dibuat sebelum setelan suara ada jangan sampai
+    membuat JARVIS gagal menyala."""
+    p = tmp_path / "lama.toml"
+    p.write_text(ISI.replace('laju = "+15%"\n', "").replace('nada = "+55Hz"\n', ""),
+                 encoding="utf-8")
+    k = muat(p)
+    assert k.laju == "+0%"
+    assert k.nada == "+0Hz"
 
 
 def test_ganti_proyek_aktif_tersimpan(berkas, tmp_path):
@@ -66,8 +81,10 @@ def test_menyimpan_tidak_merusak_nilai_lain(berkas, tmp_path):
     ulang = muat(berkas)
     assert ulang.kombinasi == "<ctrl>+<alt>+<space>"
     assert ulang.model == "sonnet"
-    assert ulang.suara == "id-ID-ArdiNeural"
+    assert ulang.suara == "id-ID-GadisNeural"
     assert ulang.batas_detik == 60
+    assert ulang.laju == "+15%"          # setelan suara tidak boleh hilang
+    assert ulang.nada == "+55Hz"
 
 
 def test_api_key_terpasang_memberi_peringatan(monkeypatch):

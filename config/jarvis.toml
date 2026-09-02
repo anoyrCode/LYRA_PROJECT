@@ -11,7 +11,12 @@ port = 8765
 bahasa = "id-ID"
 
 [suara]
-nama = "id-ID-ArdiNeural"
+# id-ID-GadisNeural (wanita) atau id-ID-ArdiNeural (pria).
+# laju: kecepatan bicara. nada: tinggi suara.
+# Nada makin tinggi terdengar makin muda; +80Hz sudah cukup cempreng.
+nama = "id-ID-GadisNeural"
+laju = "+15%"
+nada = "+55Hz"
 
 [sesi]
 menit_kedaluwarsa = 15

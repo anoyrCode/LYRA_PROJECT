@@ -97,7 +97,7 @@ async def jalankan() -> None:
 
     telinga = Telinga(konfig.port, konfig.bahasa, tombol=tombol)
     await telinga.mulai()
-    tampilan = Tampilan(telinga)
+    tampilan = Tampilan(telinga, laju=konfig.laju, nada=konfig.nada)
 
     otak = Otak(konfig)
     await otak.nyalakan()

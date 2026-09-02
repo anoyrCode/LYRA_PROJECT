@@ -17,6 +17,8 @@ class Konfigurasi:
     port: int
     bahasa: str
     suara: str
+    laju: str
+    nada: str
     menit_kedaluwarsa: int
     proyek_aktif: Path
     daftar_proyek: list[Path] = field(default_factory=list)
@@ -48,6 +50,8 @@ bahasa = "{self.bahasa}"
 
 [suara]
 nama = "{self.suara}"
+laju = "{self.laju}"
+nada = "{self.nada}"
 
 [sesi]
 menit_kedaluwarsa = {self.menit_kedaluwarsa}
@@ -84,6 +88,9 @@ def muat(path: Path) -> Konfigurasi:
         port=data["telinga"]["port"],
         bahasa=data["telinga"]["bahasa"],
         suara=data["suara"]["nama"],
+        # Nilai bawaan supaya konfigurasi lama tetap bisa dibaca.
+        laju=data["suara"].get("laju", "+0%"),
+        nada=data["suara"].get("nada", "+0Hz"),
         menit_kedaluwarsa=data["sesi"]["menit_kedaluwarsa"],
         proyek_aktif=Path(data["proyek"]["aktif"]),
         daftar_proyek=[Path(p) for p in data["proyek"]["daftar"]],

@@ -28,8 +28,10 @@ def potong(teks: str, batas: int) -> str:
 class Tampilan:
     """Antarmuka yang sama seperti jendela, tapi menggambar di browser."""
 
-    def __init__(self, telinga):
+    def __init__(self, telinga, laju: str = "+0%", nada: str = "+0Hz"):
         self.telinga = telinga
+        self.laju = laju
+        self.nada = nada
 
     async def set_status(self, teks: str, keadaan: str = "diam") -> None:
         await self.telinga.kirim({"keadaan": keadaan, "status": teks})
@@ -53,7 +55,7 @@ class Tampilan:
         terbaca di halaman.
         """
         try:
-            audio = await tts.jadikan_data_uri(teks, suara)
+            audio = await tts.jadikan_data_uri(teks, suara, self.laju, self.nada)
         except Exception:
             return
         if audio:
