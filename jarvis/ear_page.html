@@ -442,6 +442,24 @@
     kotak.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  /* ---------- suara balasan ---------- */
+  /* Audio dibuat di Python oleh edge-tts lalu dikirim sebagai data URI.
+     Browser yang memutarnya: pemutar PowerShell terbukti tidak andal —
+     MediaPlayer Windows gagal membaca MP3-nya lalu diam saja. */
+  let audioAktif = null;
+
+  function bunyikan(dataUri) {
+    if (audioAktif) { audioAktif.pause(); audioAktif = null; }
+    const a = new Audio(dataUri);
+    audioAktif = a;
+    a.play().catch(() => {
+      // Chrome menolak memutar sebelum ada interaksi pengguna di halaman.
+      // Setelah tombol pernah diklik sekali, ini tidak terjadi lagi.
+      giliran('jarvis', 'Klik halaman ini sekali supaya Chrome mengizinkan suara.',
+              'kosong');
+    });
+  }
+
   /* ---------- pengenalan suara ---------- */
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -471,6 +489,7 @@
       let d; try { d = JSON.parse(e.data); } catch (_) { return; }
 
       if (d.perintah === 'dengar') { dengar(d.bahasa || BAHASA); return; }
+      if (d.suara) bunyikan(d.suara);
       if (d.keadaan) keadaan(d.keadaan, d.status);
       if (d.ucapan)  giliran('anda', d.ucapan, 'ucapan');
       if (d.jawaban) giliran('jarvis', d.jawaban, 'jawaban');

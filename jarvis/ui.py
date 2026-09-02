@@ -13,6 +13,8 @@ berbahaya memang tidak tersedia (spesifikasi 5.6).
 """
 from __future__ import annotations
 
+from jarvis import tts
+
 BATAS_DENGAR = 200
 
 
@@ -43,3 +45,16 @@ class Tampilan:
 
     async def set_kaki(self, teks: str) -> None:
         await self.telinga.kirim({"kaki": teks})
+
+    async def ucapkan(self, teks: str, suara: str) -> None:
+        """Buat audio lalu kirim ke browser untuk dimainkan.
+
+        Kegagalan suara tidak boleh menghentikan JARVIS — hasilnya masih
+        terbaca di halaman.
+        """
+        try:
+            audio = await tts.jadikan_data_uri(teks, suara)
+        except Exception:
+            return
+        if audio:
+            await self.telinga.kirim({"suara": audio})

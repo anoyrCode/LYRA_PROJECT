@@ -6,7 +6,6 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from jarvis import tts
 from jarvis.agent import Otak
 from jarvis.config import muat, periksa_api_key
 from jarvis.ear import Telinga
@@ -118,11 +117,7 @@ async def jalankan() -> None:
             await telinga.minta_dengar()
         except ConnectionError:
             await tampilan.set_status("telinga putus", "gagal")
-            await ucap_aman("Telinga tidak terhubung. Buka halaman JARVIS di Chrome.")
             _catat("GAGAL: telinga tidak terhubung")
-
-    async def ucap_aman(teks: str):
-        await tts.ucapkan(teks, konfig.suara)
 
     pendengar = Pendengar(
         konfig.kombinasi,
@@ -160,7 +155,7 @@ async def jalankan() -> None:
             if sesi_kedaluwarsa(terakhir, konfig.menit_kedaluwarsa, sekarang):
                 await otak.mulai_baru()
                 _catat("SESI: konteks dibuang karena kedaluwarsa")
-            await satu_putaran(otak, tampilan, konfig, tts.ucapkan, teks)
+            await satu_putaran(otak, tampilan, konfig, tampilan.ucapkan, teks)
             terakhir = loop.time()
     finally:
         penyapa.cancel()

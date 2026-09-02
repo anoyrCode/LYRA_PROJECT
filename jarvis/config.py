@@ -20,6 +20,7 @@ class Konfigurasi:
     menit_kedaluwarsa: int
     proyek_aktif: Path
     daftar_proyek: list[Path] = field(default_factory=list)
+    watak: str = ""
 
     def set_proyek_aktif(self, path: Path) -> None:
         """Ganti proyek aktif dan simpan ke berkas konfigurasi."""
@@ -58,8 +59,18 @@ daftar = [{daftar}]
 
 
 def muat(path: Path) -> Konfigurasi:
-    data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    path = Path(path)
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+
+    # Watak disimpan di berkas terpisah supaya bisa disunting tanpa menyentuh
+    # kode maupun konfigurasi. Tidak ada berkasnya berarti tanpa watak khusus.
+    berkas_watak = path.parent / "watak.md"
+    watak = (
+        berkas_watak.read_text(encoding="utf-8") if berkas_watak.is_file() else ""
+    )
+
     return Konfigurasi(
+        watak=watak,
         sumber=Path(path),
         kombinasi=data["hotkey"]["kombinasi"],
         model=data["otak"]["model"],
