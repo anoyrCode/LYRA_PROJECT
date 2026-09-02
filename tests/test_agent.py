@@ -147,3 +147,80 @@ def test_penolakan_tool_asing_tetap_dijelaskan():
 
 def test_penolakan_ganda_tidak_diulang():
     assert pesan_penolakan(["Bash", "Bash", "Bash"]).count("Bash") == 1
+
+
+# ---------- aliran keluaran setelah batas waktu ----------
+
+class _StdinPalsu:
+    def __init__(self):
+        self.terkirim = []
+
+    def write(self, data):
+        self.terkirim.append(data)
+
+    async def drain(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def _baris_hasil(teks):
+    """Satu giliran lengkap seperti yang dikeluarkan claude sungguhan."""
+    return (
+        json.dumps({"type": "assistant",
+                    "message": {"content": [{"type": "text", "text": teks}]}})
+        + "\n"
+        + json.dumps({"type": "result"})
+        + "\n"
+    ).encode()
+
+
+async def test_jawaban_lama_tidak_terbawa_ke_perintah_berikutnya():
+    """Setelah satu perintah kehabisan waktu, jawaban berikutnya harus tetap
+    milik pertanyaan yang baru.
+
+    `jalankan()` dibatalkan saat kehabisan waktu, tapi proses claude di
+    seberang sana tidak ikut berhenti — ia menyelesaikan perintah lamanya lalu
+    menuliskan hasilnya ke pipa. Kalau pipa itu tidak dibersihkan, pembacaan
+    berikutnya menemukan hasil lama itu lebih dulu dan mengembalikannya sebagai
+    jawaban atas pertanyaan yang baru. Sekali kehabisan waktu, seluruh
+    percakapan sesudahnya bergeser satu langkah.
+    """
+    import asyncio
+
+    otak = Otak(KonfigPalsu())
+    otak.konfig.batas_detik = 0.2
+
+    class ProcPalsu:
+        def __init__(self):
+            self.stdin = _StdinPalsu()
+            self.stdout = asyncio.StreamReader()
+            self.returncode = None
+
+        def kill(self):
+            pass
+
+        async def wait(self):
+            return 0
+
+    otak._proc = ProcPalsu()
+
+    # Perintah pertama: tidak ada jawaban sampai batas waktu habis.
+    try:
+        await otak.jalankan("pertanyaan lama")
+        raise AssertionError("seharusnya kehabisan waktu")
+    except asyncio.TimeoutError:
+        pass
+
+    # Baru sekarang jawaban lama itu tiba — terlambat, tidak ada yang menunggu.
+    otak._proc.stdout.feed_data(_baris_hasil("JAWABAN LAMA"))
+
+    # Perintah kedua, dengan jawabannya sendiri menyusul di belakang.
+    otak._proc.stdout.feed_data(_baris_hasil("JAWABAN BARU"))
+    hasil = await otak.jalankan("pertanyaan baru")
+
+    assert "BARU" in hasil.detail, (
+        f"jawaban tertukar: dapat {hasil.detail!r}, seharusnya jawaban baru"
+    )
+    assert "LAMA" not in hasil.detail

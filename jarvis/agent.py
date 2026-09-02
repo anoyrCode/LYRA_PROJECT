@@ -5,9 +5,11 @@ sasaran: memanggil `claude -p` per perintah memakan 8,8-10,5 detik, sementara
 proses yang dijaga hidup mulai menjawab dalam 0,02 detik dan menyelesaikan
 perintah sederhana dalam 2,5 detik.
 
-Keamanannya memakai daftar putih: --permission-mode manual menolak apa pun
-yang tidak ada di --allowedTools. Tidak ada jalur menyetujui di tengah
-giliran; itu sudah diuji dan tidak tersedia (spikes/HASIL.md).
+Keamanannya BUKAN dari --permission-mode manual. Mode itu sempat dipakai lalu
+dibuang: ia menolak, bukan bertanya, dan tidak ada jalur menyetujui di tengah
+giliran (spikes/HASIL.md). Sekarang lapisan bawaan Claude Code dibuka lebar
+lewat --allowedTools, dan yang menjadi rem adalah hook PreToolUse — dengan
+keputusan milik jarvis/permissions.py, bukan milik Claude Code.
 """
 from __future__ import annotations
 
@@ -21,6 +23,11 @@ from pathlib import Path
 from jarvis.config import Konfigurasi
 
 BATAS_RINGKASAN = 200
+
+# Berapa lama menunggu hasil dari perintah yang sudah kehabisan waktu, sebelum
+# menyerah dan menyalakan ulang otaknya. Perintahnya biasanya sudah hampir
+# selesai saat batas waktu lewat, jadi hasilnya menyusul dalam hitungan detik.
+BATAS_BERSIH = 15.0
 
 # --restricted membuang tool yang menjalankan perintah kecuali disebut di sini.
 #
@@ -129,6 +136,9 @@ class Otak:
     def __init__(self, konfig: Konfigurasi, port_izin: int | None = None):
         self.konfig = konfig
         self._proc: asyncio.subprocess.Process | None = None
+        # Berapa hasil yang masih akan datang tanpa ada yang menunggunya —
+        # sisa perintah yang sudah kehabisan waktu. Lihat _bersihkan_sisa().
+        self._sisa = 0
         # Hook menuju server HTTP-nya telinga, yang ada di port + 1.
         self._berkas_hook = tulis_setelan_hook(
             Path(konfig.sumber).parent, port_izin or konfig.port + 1
@@ -198,6 +208,9 @@ class Otak:
         """
         if self._proc is None:
             raise RuntimeError("Otak belum dinyalakan.")
+
+        await self._bersihkan_sisa()
+
         pesan = {
             "type": "user",
             "message": {
@@ -207,10 +220,54 @@ class Otak:
         }
         self._proc.stdin.write((json.dumps(pesan) + "\n").encode())
         await self._proc.stdin.drain()
-        return await asyncio.wait_for(
-            self._kumpulkan(saat_tumbuh, saat_berpikir),
-            timeout=self.konfig.batas_detik,
-        )
+        try:
+            return await asyncio.wait_for(
+                self._kumpulkan(saat_tumbuh, saat_berpikir),
+                timeout=self.konfig.batas_detik,
+            )
+        except asyncio.TimeoutError:
+            # Kita berhenti menunggu, tapi claude di seberang tidak berhenti
+            # bekerja. Hasilnya akan tetap dituliskan ke pipa, tanpa ada yang
+            # menunggunya — dan pembacaan berikutnya akan menemukannya lebih
+            # dulu, lalu mengembalikannya sebagai jawaban atas pertanyaan yang
+            # salah. Dicatat di sini, dibuang sebelum perintah berikutnya.
+            self._sisa += 1
+            raise
+
+    async def _bersihkan_sisa(self) -> None:
+        """Buang hasil dari perintah yang sudah kehabisan waktu.
+
+        Tanpa ini, satu kali kehabisan waktu membuat seluruh percakapan
+        sesudahnya bergeser satu langkah: setiap jawaban milik pertanyaan
+        sebelumnya. Ada tesnya
+        (test_jawaban_lama_tidak_terbawa_ke_perintah_berikutnya).
+        """
+        while self._sisa > 0:
+            try:
+                await asyncio.wait_for(self._lewati_satu_hasil(),
+                                       timeout=BATAS_BERSIH)
+            except (asyncio.TimeoutError, RuntimeError):
+                # Tidak datang juga, atau prosesnya mati. Isi pipa tidak bisa
+                # dipercaya lagi — nyalakan ulang. Konteks percakapan memang
+                # hilang, tapi itu jauh lebih baik daripada menjawab pertanyaan
+                # yang salah tanpa ada tandanya.
+                self._sisa = 0
+                await self.mulai_baru()
+                return
+            self._sisa -= 1
+
+    async def _lewati_satu_hasil(self) -> None:
+        """Baca dan buang sampai satu penanda `result` terlewati."""
+        while True:
+            baris = await self._proc.stdout.readline()
+            if not baris:
+                raise RuntimeError("Proses otak mati.")
+            try:
+                data = json.loads(baris.decode("utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                continue
+            if data.get("type") == "result":
+                return
 
     async def _kumpulkan(self, saat_tumbuh=None, saat_berpikir=None) -> Hasil:
         potongan: list[str] = []
