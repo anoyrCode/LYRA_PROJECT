@@ -1,0 +1,124 @@
+# Hasil pengujian risiko
+
+Dijalankan 2026-09-02 di mesin sasaran (Ryzen 3 7320U, RAM 7,3 GB, Windows 11).
+Model `haiku`, `--permission-mode manual`, `--input-format/--output-format
+stream-json`.
+
+---
+
+## Tugas 1 — Otak yang tetap hidup
+
+### 1. Proses bertahan lintas perintah: **YA**
+
+Ketiga perintah dilayani `session_id` yang sama
+(`095fa193-44f3-4f00-8b84-807fc849ab6b`). Proses tidak mati di antara perintah,
+dan konteks percakapan ikut bertahan.
+
+### 2. Latensi: **LULUS**
+
+| Perintah | Keluaran pertama | Selesai |
+|---|---|---|
+| 1 — "Jawab satu kata: SATU" | 5,33 detik | 11,60 detik |
+| 2 — "Jawab satu kata: DUA" | **0,02 detik** | 2,48 detik |
+| 3 — buat lalu hapus file | **0,03 detik** | 6,43 detik |
+
+Perintah pertama membayar ongkos penyalaan. Sesudah itu keluaran pertama
+praktis seketika — target spesifikasi "di bawah 3 detik sampai agent mulai
+bekerja" **terlampaui jauh** (0,02–0,03 detik).
+
+Perintah sepele selesai penuh dalam 2,48 detik. Perintah yang memakai tool
+lebih lama (6,43 detik), dan itu wajar.
+
+**Pendekatan proses-tetap-hidup terbukti benar.** Memanggil `claude -p` per
+perintah memakan 8,8–10,5 detik; di sini perintah kedua hanya 2,48 detik.
+
+### 3. Permintaan izin: **TERLIHAT, TAPI TIDAK BISA DISETUJUI**
+
+Ini temuan yang menghambat, dan harus diputuskan manusia.
+
+Saat agent mencoba menulis file, muncul pesan ini:
+
+```json
+{"type":"system","subtype":"permission_denied","tool_name":"Write",
+ "tool_use_id":"toolu_013Wuk8QJGRMJowYMazJC4oR",
+ "message":"Claude requested permissions to write to
+            C:\\Users\\ASUS\\JARVIS\\coba-hapus.txt,
+            but you haven't granted it yet."}
+```
+
+Perhatikan `subtype`-nya: **`permission_denied`**, bukan `permission_request`.
+
+Artinya `--permission-mode manual` **langsung menolak**, bukan bertanya lalu
+menunggu jawaban. JARVIS bisa *melihat* bahwa izin dibutuhkan, tapi tidak punya
+jalur untuk *menyetujuinya* di tengah giliran. Agent lalu menyerah dan menjawab
+"Saya memerlukan izin untuk membuat file tersebut."
+
+Diperiksa di `claude --help`: tidak ada flag `--permission-prompt-tool` atau
+saluran balasan izin lewat stream-json. Satu-satunya flag yang menyebut
+komunikasi dua arah adalah `--replay-user-messages`, yang tidak berkaitan.
+
+**Sisi baiknya: keamanannya terbukti.** File `coba-hapus.txt` tidak pernah
+dibuat. Mode `manual` benar-benar menahan aksi berbahaya — pertahanannya
+bekerja, yang tidak ada hanyalah tombol "izinkan".
+
+Desain gerbang izin di spesifikasi 5.6 (cegat → tanya → izinkan/tolak) **tidak
+bisa dibangun seperti yang dirancang.** Pilihannya ada di bawah.
+
+---
+
+## Temuan sampingan yang penting
+
+### Windows: `claude` bukan program yang bisa dipanggil langsung
+
+`subprocess.Popen(["claude", ...])` gagal dengan `FileNotFoundError`. Di
+Windows, `claude` adalah `claude.cmd`/`claude.ps1`, bukan `.exe`. Harus
+diselesaikan lewat `shutil.which("claude.cmd")`. Ini akan mengenai modul
+`agent` di Tugas 8 juga.
+
+### Sesi mewarisi seluruh setelan pengguna — boros kuota
+
+Proses ini ikut memuat plugin, hook, dan skill pengguna. Hook
+`SessionStart:startup` superpowers ikut jalan, dan penyalaan pertama menulis
+**8.672 token cache**. Untuk perintah suara pendek, ini pemborosan besar.
+
+Ada flag `--restricted` yang mengabaikan berkas setelan pengguna dan memangkas
+tool. Layak dipakai JARVIS, dan perlu diuji terpisah.
+
+### Biaya dan kuota bisa dibaca langsung
+
+Aliran keluaran memuat dua hal yang berguna untuk kekhawatiran anggaran:
+
+- `total_cost_usd` per giliran — pengujian ini setara ~$0,037
+- `rate_limit_event` dengan `five_hour.utilization` — saat pengujian **0,52**,
+  artinya lebih dari separuh jatah 5 jam sudah terpakai
+
+JARVIS bisa membaca keduanya dan memperingatkan sebelum kuota habis. Ini
+menutup baris "kuota langganan habis" di tabel penanganan kesalahan
+spesifikasi 7 dengan data nyata, bukan tebakan.
+
+### Jenis pesan yang terlihat
+
+`system`, `assistant`, `user`, `result`, `rate_limit_event`
+
+Subtype `system` yang terlihat: `hook_started`, `hook_response`, `init`,
+`thinking_tokens`, `permission_denied`.
+
+---
+
+## Kesimpulan
+
+**LANJUT untuk latensi dan ketahanan proses — keduanya lulus meyakinkan.**
+
+**BUTUH KEPUTUSAN untuk gerbang izin.** Empat pilihan:
+
+| Pilihan | Cara kerja | Untung | Rugi |
+|---|---|---|---|
+| **A. Daftar putih saja** | Jalankan dengan `--allowedTools` berisi tool aman; sisanya mustahil | Paling sederhana dan paling aman | Tidak ada jalan menyetujui; aksi berbahaya harus dikerjakan manual di luar JARVIS |
+| **B. Tolak → tanya → ulangi** | Saat `permission_denied`, tampilkan dialog; kalau disetujui, jalankan ulang giliran dengan tool itu diizinkan | Ada tombol izinkan | Boros satu giliran, agent sudah "menyerah", alurnya kikuk |
+| **C. Lewat hook** | Pakai hook `PreToolUse` yang memanggil balik JARVIS | Sesuai rancangan asli | Belum diselidiki; mungkin tidak bisa menunggu jawaban juga |
+| **D. Campuran A + B** | Daftar putih untuk kerja sehari-hari, tolak-lalu-tanya untuk sisanya | Aman sekaligus ada jalan keluar | Paling banyak kode |
+
+Rekomendasi: **selidiki C sebentar** (sekitar 20 menit) karena itu memberikan
+desain seperti aslinya. Kalau tidak berhasil, **jatuh ke A** — untuk v1, "aksi
+berbahaya mustahil dilakukan lewat suara" sebenarnya sudah memenuhi maksud
+sebenarnya, dan lebih jujur daripada dialog yang setengah jalan.
