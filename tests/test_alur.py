@@ -1,7 +1,20 @@
 from pathlib import Path
 
+import pytest
+
+import jarvis.main
 from jarvis.agent import Hasil
 from jarvis.main import satu_putaran, sesi_kedaluwarsa
+
+
+@pytest.fixture(autouse=True)
+def jangan_tulis_log_asli(monkeypatch):
+    """Tes tidak boleh menulis ke logs/ milik JARVIS yang sungguhan.
+
+    Tanpa ini, menjalankan pytest meninggalkan baris palsu di log harian dan
+    membuat log tidak bisa dipercaya saat menelusuri masalah nyata.
+    """
+    monkeypatch.setattr(jarvis.main, "_catat", lambda baris: None)
 
 
 class TelingaPalsu:
