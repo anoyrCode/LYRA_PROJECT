@@ -15,6 +15,8 @@ import enum
 import re
 from pathlib import Path
 
+from lyra.tugas import path_berkas_tugas
+
 
 class Keputusan(enum.Enum):
     IZINKAN = "izinkan"
@@ -77,6 +79,25 @@ def _di_dalam(path_teks: str, proyek: Path) -> bool:
         return False          # tidak bisa diurai = jangan dianggap aman
 
 
+def _tugas_diizinkan(path_teks: str, vault: Path | None, proyek: Path) -> bool:
+    """True HANYA kalau path itu persis berkas tugas project aktif.
+
+    Bukan "di dalam vault manapun" — vault berisi catatan pribadi pengguna
+    yang lain, itu tetap harus ditanyakan seperti biasa. Hanya SATU berkas
+    spesifik ini yang bebas, mengikuti prinsip yang sudah ada di modul ini:
+    daftar bebas sengaja sempit.
+    """
+    if vault is None:
+        return False
+    try:
+        sasaran = Path(path_teks)
+        if not sasaran.is_absolute():
+            return False   # Claude selalu diberi path absolut, lihat agent.py
+        return sasaran.resolve() == path_berkas_tugas(proyek, vault).resolve()
+    except (OSError, ValueError):
+        return False
+
+
 def _awalan_utuh(perintah: str, pola: str) -> bool:
     """True kalau `pola` adalah kata awal yang utuh, bukan sekadar huruf awal.
 
@@ -99,13 +120,16 @@ def _bagian_bebas(bagian: str) -> bool:
     return any(_awalan_utuh(b, pola) for pola in PERINTAH_BEBAS)
 
 
-def periksa(tool: str, args: dict, proyek: Path) -> Keputusan:
+def periksa(tool: str, args: dict, proyek: Path,
+           vault: Path | None = None) -> Keputusan:
     if tool in TOOL_BACA:
         return Keputusan.IZINKAN
 
     if tool in TOOL_TULIS:
         path_teks = args.get("file_path") or args.get("path") or ""
         if path_teks and _di_dalam(path_teks, proyek):
+            return Keputusan.IZINKAN
+        if path_teks and _tugas_diizinkan(path_teks, vault, proyek):
             return Keputusan.IZINKAN
         return Keputusan.TANYA
 

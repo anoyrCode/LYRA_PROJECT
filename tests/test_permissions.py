@@ -6,6 +6,7 @@ from lyra.agent import TOOL_DIPAKAI
 from lyra.permissions import Keputusan, jelaskan, periksa
 
 PROYEK = Path("C:/Users/ASUS/LYRA")
+VAULT = Path("C:/Users/ASUS/Documents/LYRA")
 
 
 # ---------- yang boleh jalan tanpa bertanya ----------
@@ -167,3 +168,36 @@ def test_bash_sekarang_diberikan():
 def test_tool_baca_dan_tulis_diberikan():
     for t in ("Read", "Edit", "Write", "Glob", "Grep"):
         assert t in TOOL_DIPAKAI
+
+
+# ---------- berkas tugas di vault Obsidian ----------
+
+def test_berkas_tugas_project_aktif_diizinkan():
+    path = str(VAULT / "Tugas" / "LYRA.md")   # proyek.name PROYEK = "LYRA"
+    assert periksa("Write", {"file_path": path}, PROYEK, VAULT) is Keputusan.IZINKAN
+    assert periksa("Edit", {"file_path": path}, PROYEK, VAULT) is Keputusan.IZINKAN
+
+
+def test_berkas_tugas_project_lain_di_vault_sama_ditanya():
+    path = str(VAULT / "Tugas" / "project-lain.md")
+    assert periksa("Write", {"file_path": path}, PROYEK, VAULT) is Keputusan.TANYA
+
+
+def test_berkas_lain_di_vault_bukan_folder_tugas_ditanya():
+    """Vault berisi catatan pribadi lain — hanya SATU berkas yang bebas."""
+    path = str(VAULT / "CatatanPribadi.md")
+    assert periksa("Write", {"file_path": path}, PROYEK, VAULT) is Keputusan.TANYA
+
+
+def test_berkas_tugas_tanpa_vault_dikonfigurasi_ditanya():
+    path = str(VAULT / "Tugas" / "LYRA.md")
+    assert periksa("Write", {"file_path": path}, PROYEK, None) is Keputusan.TANYA
+    assert periksa("Write", {"file_path": path}, PROYEK) is Keputusan.TANYA
+
+
+def test_berkas_tugas_path_relatif_ditanya():
+    """Path relatif yang lolos dari _di_dalam (karena keluar dari project
+    lewat ..) tidak boleh malah diloloskan _tugas_diizinkan lewat resolusi
+    relatif terhadap cwd proses — itu tidak bisa diandalkan sama sekali."""
+    assert periksa("Write", {"file_path": "../Documents/LYRA/Tugas/LYRA.md"},
+                   PROYEK, VAULT) is Keputusan.TANYA
