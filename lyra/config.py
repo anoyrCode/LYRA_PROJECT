@@ -24,6 +24,7 @@ class Konfigurasi:
     daftar_proyek: list[Path] = field(default_factory=list)
     watak: str = ""
     berkas_watak: Path | None = None
+    vault: Path | None = None
 
     def set_proyek_aktif(self, path: Path) -> None:
         """Ganti proyek aktif dan simpan ke berkas konfigurasi."""
@@ -36,6 +37,8 @@ class Konfigurasi:
     def _simpan(self) -> None:
         # Ditulis manual karena pustaka standar tidak bisa menulis TOML.
         daftar = ", ".join(f'"{p.as_posix()}"' for p in self.daftar_proyek)
+        lyra = (f'\n[lyra]\nvault = "{self.vault.as_posix()}"\n'
+                if self.vault else "")
         isi = f"""[hotkey]
 kombinasi = "{self.kombinasi}"
 
@@ -59,7 +62,7 @@ menit_kedaluwarsa = {self.menit_kedaluwarsa}
 [proyek]
 aktif = "{self.proyek_aktif.as_posix()}"
 daftar = [{daftar}]
-"""
+{lyra}"""
         self.sumber.write_text(isi, encoding="utf-8")
 
 
@@ -94,6 +97,8 @@ def muat(path: Path) -> Konfigurasi:
         menit_kedaluwarsa=data["sesi"]["menit_kedaluwarsa"],
         proyek_aktif=Path(data["proyek"]["aktif"]),
         daftar_proyek=[Path(p) for p in data["proyek"]["daftar"]],
+        vault=(Path(data["lyra"]["vault"])
+               if "lyra" in data and "vault" in data["lyra"] else None),
     )
 
 

@@ -87,6 +87,30 @@ def test_menyimpan_tidak_merusak_nilai_lain(berkas, tmp_path):
     assert ulang.nada == "+55Hz"
 
 
+def test_tanpa_lyra_vault_kosong(berkas):
+    assert muat(berkas).vault is None
+
+
+def test_lyra_vault_terbaca(tmp_path):
+    p = tmp_path / "dengan-vault.toml"
+    p.write_text(ISI + '\n[lyra]\nvault = "C:/Users/ASUS/Documents/LYRA"\n',
+                 encoding="utf-8")
+    assert muat(p).vault == Path("C:/Users/ASUS/Documents/LYRA")
+
+
+def test_simpan_mempertahankan_vault(tmp_path):
+    """Regresi: _simpan() menulis ulang seluruh berkas dari field dataclass.
+    Kalau vault tidak ikut ditulis, ganti project menghapusnya diam-diam."""
+    p = tmp_path / "dengan-vault.toml"
+    p.write_text(ISI + '\n[lyra]\nvault = "C:/Users/ASUS/Documents/LYRA"\n',
+                 encoding="utf-8")
+    k = muat(p)
+    baru = tmp_path / "proyek-lain"
+    baru.mkdir()
+    k.set_proyek_aktif(baru)
+    assert muat(p).vault == Path("C:/Users/ASUS/Documents/LYRA")
+
+
 def test_api_key_terpasang_memberi_peringatan(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-contoh")
     assert periksa_api_key() is not None
