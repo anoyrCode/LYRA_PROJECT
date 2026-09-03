@@ -6,6 +6,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
+from lyra import tugas
 from lyra.agent import Otak
 from lyra.config import muat, periksa_api_key
 from lyra.ear import PortTerpakai, Telinga
@@ -49,6 +50,20 @@ def sesi_kedaluwarsa(terakhir: float | None, menit: int, sekarang: float) -> boo
     return (sekarang - terakhir) > menit * 60
 
 
+async def _segarkan_tugas(tampilan, konfig) -> None:
+    """Baca ulang berkas tugas project aktif dan kirim ke halaman.
+
+    Dipanggil setelah setiap perintah — berhasil, gagal, atau kehabisan
+    waktu — supaya panel selalu mencerminkan isi berkas terbaru. Tidak
+    melakukan apa-apa kalau fitur Tugas tidak diaktifkan, supaya perilaku
+    LYRA benar-benar tidak berubah saat konfig.vault kosong.
+    """
+    if konfig.vault is None:
+        return
+    daftar = tugas.baca_tugas(konfig.proyek_aktif, konfig.vault)
+    await tampilan.set_tugas(daftar)
+
+
 async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
     """Kerjakan satu perintah lalu jawab.
 
@@ -75,12 +90,14 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
         await tampilan.set_status("terlalu lama", "gagal")
         await ucap("Perintahnya terlalu lama, saya hentikan.", konfig.suara)
         _catat("GAGAL: batas waktu habis")
+        await _segarkan_tugas(tampilan, konfig)
         return
     except Exception as e:
         await tampilan.set_status("gagal", "gagal")
         await tampilan.set_detail(repr(e))
         await ucap("Ada yang gagal, detailnya di layar.", konfig.suara)
         _catat(f"GAGAL: {e!r}")
+        await _segarkan_tugas(tampilan, konfig)
         return
 
     await tampilan.set_jawaban(hasil.ringkasan)
@@ -88,6 +105,7 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
     await tampilan.set_status("siap", "diam")
     _catat(f"HASIL: {hasil.ringkasan}")
     await ucap(hasil.ringkasan, konfig.suara)
+    await _segarkan_tugas(tampilan, konfig)
 
 
 async def jalankan() -> None:
@@ -160,6 +178,7 @@ async def jalankan() -> None:
                     f"{konfig.proyek_aktif.name} · {konfig.model} · {tombol}"
                 )
                 await tampilan.set_status("siap", "diam")
+                await _segarkan_tugas(tampilan, konfig)
                 pernah = True
             elif not telinga.terhubung:
                 pernah = False

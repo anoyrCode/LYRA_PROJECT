@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -44,6 +45,7 @@ class TampilanPalsu:
         self.status, self.keadaan = [], []
         self.ucapan, self.jawaban, self.detail, self.kaki = [], [], [], []
         self.tumbuh, self.berpikir = [], []
+        self.tugas = []
 
     async def set_status(self, t, keadaan="diam"):
         self.status.append(t)
@@ -55,6 +57,7 @@ class TampilanPalsu:
     async def set_berpikir(self, n): self.berpikir.append(n)
     async def set_detail(self, t): self.detail.append(t)
     async def set_kaki(self, t): self.kaki.append(t)
+    async def set_tugas(self, daftar): self.tugas.append(daftar)
 
 
 class Konfig:
@@ -62,6 +65,7 @@ class Konfig:
     proyek_aktif = Path("C:/Users/ASUS/LYRA")
     batas_detik = 60
     menit_kedaluwarsa = 15
+    vault = None
 
 
 def perekam():
@@ -163,3 +167,67 @@ def test_sesi_masih_segar():
 
 def test_sesi_lewat_batas_kedaluwarsa():
     assert sesi_kedaluwarsa(1000.0, menit=15, sekarang=1000.0 + 16 * 60) is True
+
+
+# ---------- penyegaran panel tugas ----------
+
+async def test_tugas_tidak_disegarkan_kalau_vault_tidak_diset(monkeypatch):
+    dipanggil = []
+    monkeypatch.setattr(lyra.main.tugas, "baca_tugas",
+                        lambda p, v: dipanggil.append((p, v)) or [])
+    _, ucap = perekam()
+    tampilan = TampilanPalsu()
+    await satu_putaran(OtakPalsu(), tampilan, Konfig(), ucap, "halo")
+    assert dipanggil == []
+    assert tampilan.tugas == []
+
+
+async def test_tugas_disegarkan_setelah_perintah_berhasil(monkeypatch):
+    dipanggil = []
+    monkeypatch.setattr(lyra.main.tugas, "baca_tugas",
+                        lambda p, v: dipanggil.append((p, v)) or ["palsu"])
+    konfig = Konfig()
+    konfig.vault = Path("C:/Users/ASUS/Documents/LYRA")
+    _, ucap = perekam()
+    tampilan = TampilanPalsu()
+    await satu_putaran(OtakPalsu(), tampilan, konfig, ucap, "halo")
+    assert dipanggil == [(konfig.proyek_aktif, konfig.vault)]
+    assert tampilan.tugas == [["palsu"]]
+
+
+async def test_tugas_disegarkan_setelah_timeout(monkeypatch):
+    dipanggil = []
+    monkeypatch.setattr(lyra.main.tugas, "baca_tugas",
+                        lambda p, v: dipanggil.append((p, v)) or [])
+
+    class OtakTimeout:
+        async def jalankan(self, perintah, saat_tumbuh=None, saat_berpikir=None):
+            raise asyncio.TimeoutError()
+
+    konfig = Konfig()
+    konfig.vault = Path("C:/Users/ASUS/Documents/LYRA")
+    _, ucap = perekam()
+    await satu_putaran(OtakTimeout(), TampilanPalsu(), konfig, ucap, "halo")
+    assert dipanggil == [(konfig.proyek_aktif, konfig.vault)]
+
+
+async def test_tugas_disegarkan_setelah_otak_gagal(monkeypatch):
+    dipanggil = []
+    monkeypatch.setattr(lyra.main.tugas, "baca_tugas",
+                        lambda p, v: dipanggil.append((p, v)) or [])
+    konfig = Konfig()
+    konfig.vault = Path("C:/Users/ASUS/Documents/LYRA")
+    _, ucap = perekam()
+    await satu_putaran(OtakMeledak(), TampilanPalsu(), konfig, ucap, "halo")
+    assert dipanggil == [(konfig.proyek_aktif, konfig.vault)]
+
+
+async def test_tugas_tidak_disegarkan_kalau_suara_kosong(monkeypatch):
+    dipanggil = []
+    monkeypatch.setattr(lyra.main.tugas, "baca_tugas",
+                        lambda p, v: dipanggil.append((p, v)) or [])
+    konfig = Konfig()
+    konfig.vault = Path("C:/Users/ASUS/Documents/LYRA")
+    _, ucap = perekam()
+    await satu_putaran(OtakPalsu(), TampilanPalsu(), konfig, ucap, "   ")
+    assert dipanggil == []
