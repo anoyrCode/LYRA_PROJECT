@@ -314,6 +314,39 @@
     box-shadow: 0 0 12px var(--emas-tua), 0 0 0 4px rgba(245, 166, 35, .14);
   }
 
+  /* ---------- panel tugas ---------- */
+  /* Tugas coding project aktif, tersimpan di vault Obsidian dan diedit
+     lewat suara/Claude — bukan diklik di sini. Panel ini murni menampilkan. */
+
+  .tugas-panel {
+    flex: none;
+    max-width: 720px; width: 100%; margin: 0 auto;
+    padding: .8rem 0;
+    border-bottom: 1px solid var(--garis);
+  }
+  .tugas-judul {
+    font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--samar);
+    margin-bottom: .6rem;
+  }
+  .tugas-baris {
+    display: flex; align-items: baseline; gap: .6rem;
+    font-size: 13px; line-height: 1.6;
+    color: var(--tulang);
+  }
+  .tugas-baris.selesai {
+    color: var(--samar);
+    text-decoration: line-through;
+  }
+  .tugas-baris.terlambat {
+    color: var(--merah);
+  }
+  .tugas-teks { flex: 1; min-width: 0; }
+  .tugas-prioritas {
+    font-size: 9px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--emas); flex: none;
+  }
+
   /* ---------- percakapan ---------- */
 
   .isi {
@@ -581,6 +614,11 @@
     <div class="simpul" id="s3">kerjakan</div>
   </div>
 
+  <div class="tugas-panel" id="tugasPanel" hidden>
+    <div class="tugas-judul" id="tugasJudul"></div>
+    <div id="tugasDaftar"></div>
+  </div>
+
   <div class="isi">
     <div class="aliran" id="aliran">
       <div class="giliran sapaan">
@@ -635,6 +673,9 @@
   const jamEl    = document.getElementById('jam');
   const hudJam   = document.getElementById('hudJam');
   const hudTgl   = document.getElementById('hudTgl');
+  const tugasPanel  = document.getElementById('tugasPanel');
+  const tugasJudul  = document.getElementById('tugasJudul');
+  const tugasDaftar = document.getElementById('tugasDaftar');
   const simpul   = [1, 2, 3].map(i => document.getElementById('s' + i));
 
   const DIAM_GERAK = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -788,6 +829,39 @@
     requestAnimationFrame(detakEq);
   } else {
     gambarEq(0);
+  }
+
+  /* ---------- panel tugas ---------- */
+  /* Murni tampil — tidak ada tombol di sini. Tugas dibuat/diubah lewat
+     suara, panel ini cuma mencerminkan isi berkas terakhir yang dibaca
+     Python (lihat _segarkan_tugas di main.py). */
+  function gambarTugas(daftar) {
+    if (!daftar || daftar.length === 0) {
+      tugasPanel.hidden = true;
+      tugasDaftar.innerHTML = '';
+      return;
+    }
+    const selesai = daftar.filter(t => t.selesai).length;
+    tugasJudul.textContent = `TUGAS · ${selesai}/${daftar.length} selesai`;
+    tugasDaftar.innerHTML = '';
+    for (const t of daftar) {
+      const baris = document.createElement('div');
+      baris.className = 'tugas-baris' +
+        (t.selesai ? ' selesai' : '') +
+        (t.terlambat ? ' terlambat' : '');
+      const teks = document.createElement('span');
+      teks.className = 'tugas-teks';
+      teks.textContent = (t.selesai ? '● ' : '○ ') + t.teks;
+      baris.append(teks);
+      if (t.prioritas) {
+        const label = document.createElement('span');
+        label.className = 'tugas-prioritas';
+        label.textContent = t.prioritas;
+        baris.append(label);
+      }
+      tugasDaftar.append(baris);
+    }
+    tugasPanel.hidden = false;
   }
 
   /* Sapaan awal "belum ada" harus lenyap begitu ada isi sungguhan. Tanpa ini
@@ -985,6 +1059,7 @@
       if (d.berpikir !== undefined) berpikir(d.berpikir);
       if (d.tumbuh !== undefined) tumbuhkan(d.tumbuh);
       if (d.jawaban) selesaikan(d.jawaban);
+      if (d.tugas !== undefined) gambarTugas(d.tugas);
       if (d.detail !== undefined) detailEl.textContent = d.detail;
       if (d.kaki)    kakiEl.textContent = d.kaki;
     };
