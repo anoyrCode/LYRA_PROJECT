@@ -2,6 +2,7 @@ import asyncio
 import json
 import socket
 import urllib.request
+from pathlib import Path
 
 import pytest
 from websockets.asyncio.client import connect
@@ -288,3 +289,26 @@ async def test_websocket_ikut_ditutup_kalau_port_halaman_gagal():
     finally:
         penghalang.close()
         await t.tutup()
+
+
+# ---------- vault Obsidian untuk tugas ----------
+
+async def test_tugas_diizinkan_tanpa_perlu_klien_terhubung():
+    """Path tugas project aktif harus lolos seketika — tidak perlu menunggu
+    klien menjawab dialog izin sama sekali."""
+    vault = Path("C:/Users/ASUS/Documents/LYRA")
+    proyek = Path("C:/Users/ASUS/LYRA")
+    t = Telinga(port=PORT + 40, bahasa="id-ID", proyek=proyek, vault=vault)
+    path = str(vault / "Tugas" / f"{proyek.name}.md")
+    boleh, alasan = await t.tanya_izin("Write", {"file_path": path})
+    assert boleh is True
+
+
+async def test_tanpa_vault_tugas_tetap_ditanya():
+    proyek = Path("C:/Users/ASUS/LYRA")
+    t = Telinga(port=PORT + 41, bahasa="id-ID", proyek=proyek)
+    path = str(Path("C:/Users/ASUS/Documents/LYRA") / "Tugas" /
+               f"{proyek.name}.md")
+    boleh, alasan = await t.tanya_izin("Write", {"file_path": path})
+    assert boleh is False
+    assert "tidak terbuka" in alasan.lower()

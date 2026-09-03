@@ -168,11 +168,13 @@ class _Handler(BaseHTTPRequestHandler):
 
 class Telinga:
     def __init__(self, port: int, bahasa: str, tombol: str = "hotkey",
-                 proyek: Path | None = None, ucap=None):
+                 proyek: Path | None = None, ucap=None,
+                 vault: Path | None = None):
         self.port = port
         self.bahasa = bahasa
         self.tombol = tombol
         self.proyek = Path(proyek) if proyek else Path.cwd()
+        self.vault = vault
         self.ucap = ucap                      # untuk mengumumkan permintaan izin
         self._klien = None
         self._server = None
@@ -255,7 +257,7 @@ class Telinga:
         ditampilkan sebagai dialog di halaman, diumumkan dengan suara supaya
         terdengar meski Chrome tersembunyi, lalu ditunggu jawabannya.
         """
-        if periksa(tool, args, self.proyek) is Keputusan.IZINKAN:
+        if periksa(tool, args, self.proyek, self.vault) is Keputusan.IZINKAN:
             return True, "Aman, tidak perlu ditanyakan."
 
         keterangan = jelaskan(tool, args)

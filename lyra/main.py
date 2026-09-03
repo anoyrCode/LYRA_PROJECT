@@ -100,7 +100,7 @@ async def jalankan() -> None:
     tombol = sebut_hotkey(konfig.kombinasi)
 
     telinga = Telinga(konfig.port, konfig.bahasa, tombol=tombol,
-                      proyek=konfig.proyek_aktif)
+                      proyek=konfig.proyek_aktif, vault=konfig.vault)
     try:
         await telinga.mulai()
     except PortTerpakai as e:
