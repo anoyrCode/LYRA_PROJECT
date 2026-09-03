@@ -997,11 +997,16 @@
     r.continuous = false;
     r.interimResults = false;
 
+    // Apakah ada teks yang benar-benar sampai ke Python. Ini yang menentukan
+    // boleh-tidaknya halaman mengaku "memproses" — lihat onend di bawah.
+    let terkirim = false;
+
     r.onstart  = () => { keadaan('dengar', 'mendengar'); mulai_pantau(); };
     r.onresult = (e) => {
       const teks = e.results[0][0].transcript.trim();
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ teks }));
+        terkirim = true;
       }
     };
     r.onerror  = (e) => {
@@ -1010,7 +1015,21 @@
     };
     r.onend    = () => {
       henti_pantau();
-      if (akar.classList.contains('dengar')) keadaan('kerja', 'memproses');
+      if (!akar.classList.contains('dengar')) return;   // onerror sudah menangani
+
+      /* Dulu baris ini langsung memasang 'memproses', dengan anggapan bahwa
+         masih berada di keadaan 'dengar' berarti hasilnya sudah terkirim.
+         Anggapan itu salah: pengenalan suara bisa berakhir TANPA memicu
+         onresult maupun onerror — mikrofon tersendat, jaringan ke server
+         pengenalan terputus sesaat, atau sesinya dibatalkan.
+
+         Kalau itu terjadi, tidak ada teks yang dikirim, Python tidak punya
+         apa pun untuk dijawab, dan tidak ada seorang pun yang akan mengubah
+         keadaan itu lagi. Hasilnya halaman menampilkan "memproses" dengan
+         penghitung waktu berjalan, selamanya. Terlihat seperti LYRA yang
+         lambat, padahal ia sedang menunggu sesuatu yang tidak pernah ada. */
+      if (terkirim) keadaan('kerja', 'memproses');
+      else          keadaan('diam', 'tidak terdengar');
     };
 
     try { r.start(); } catch (_) { /* sudah jalan */ }
