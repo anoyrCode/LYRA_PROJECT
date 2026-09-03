@@ -70,6 +70,7 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/vendor/` | three.js (versi dikunci) untuk inti partikel — dilayani lokal |
 | `lyra/tts.py` | edge-tts → data URI, diputar browser (PowerShell terbukti tidak andal) |
 | `lyra/ui.py` | Jembatan tipis: memanggil `telinga.kirim()` dengan JSON |
+| `lyra/tugas.py` | Parser tugas coding — baca/urai checklist markdown dari vault Obsidian |
 | `config/lyra.toml` | Model, suara, hotkey, proyek aktif |
 | `config/watak.md` | Kepribadian LYRA — teks biasa, boleh diedit bebas |
 | `config/hook.settings.json` | **Dibuat ulang otomatis** tiap LYRA menyala, jangan disunting manual |
@@ -166,6 +167,16 @@ pengguna langsung.
 **Ringkasan suara harus berhenti di akhir kalimat**, bukan potong keras di
 karakter ke-N. Pemotongan sembarangan pernah membuat kalimat terputus di
 tengah kata saat diucapkan — lihat `ambil_ringkasan()` di `agent.py`.
+
+**Vault Obsidian untuk Tugas hanya membebaskan SATU berkas, bukan seluruh
+vault.** `permissions.py` punya `_tugas_diizinkan()` yang mencocokkan path
+persis `<vault>/Tugas/<project>.md` lewat `path_berkas_tugas()` di
+`lyra/tugas.py` — bukan "di dalam folder Tugas manapun" apalagi "di dalam
+vault manapun". Vault berisi catatan pribadi lain yang harus tetap
+ditanyakan. Setting-nya `[lyra] vault` (bukan `[tugas] vault`) karena vault
+ini dipakai bersama sub-project masa depan (kalender, project tracker),
+bukan milik fitur Tugas semata — lihat
+`docs/superpowers/specs/2026-09-03-tugas-obsidian-design.md`.
 
 ## Yang belum selesai
 

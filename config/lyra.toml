@@ -32,3 +32,6 @@ menit_kedaluwarsa = 15
 [proyek]
 aktif = "C:/Users/ASUS/JARVIS"
 daftar = ["C:/Users/ASUS/JARVIS"]
+
+[lyra]
+vault = "C:/Users/ASUS/Documents/LYRA"
