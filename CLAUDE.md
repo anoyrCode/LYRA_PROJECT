@@ -101,13 +101,31 @@ pribadi. Dampaknya nyata, bukan teori.
 hook `PreToolUse` sepenuhnya — approval hilang tanpa tanda apa pun. Ada tes
 (`test_bypass_permissions_tidak_pernah_dipakai`) yang menjaga ini.
 
-**Approval lewat hook, bukan `--permission-mode manual`.** Mode `manual`
-ternyata **menolak**, bukan bertanya — tidak ada jalur menyetujui di tengah
-giliran. Sekarang lapisan bawaan Claude Code dibuka lebar
-(`--allowedTools` semua tool), dan hook `PreToolUse` (`hook_izin.py`) jadi
-rem satu-satunya, dengan keputusan dari `permissions.py` milik LYRA
-sendiri. Diverifikasi dua arah: hook `deny` benar-benar menahan, hook
-`allow` benar-benar menembus.
+**⚠️ HOOK TERNYATA TIDAK DIPANGGIL — akses tulis dicabut 2026-09-03.**
+Rancangannya: lapisan bawaan Claude Code dibuka lebar (`--allowedTools`),
+dan hook `PreToolUse` (`hook_izin.py`) jadi rem satu-satunya. Itu
+diverifikasi 2026-09-02 (spikes/HASIL.md baris 202) dan memang bekerja
+saat itu.
+
+**Sekarang tidak lagi.** Dibuktikan 2026-09-03: perintah suara "buat folder
+tes 04 di Documents" benar-benar membuat folder di luar proyek **tanpa satu
+pun dialog izin muncul**. Tiga lapis milik LYRA sendiri diuji terpisah dan
+semuanya BENAR — `periksa()` mengembalikan TANYA, endpoint `/izin` menahan
+61,8 detik lalu menolak karena tidak dijawab, `hook_izin.py` mengembalikan
+deny saat server mati. Remnya tidak rusak; **remnya tidak pernah diinjak**.
+Dugaan: tool yang sudah ada di `--allowedTools` melewati `PreToolUse`
+sepenuhnya di Claude Code 2.1.258.
+
+Pengaman sementara: `TOOL_DIPAKAI` di `agent.py` dipersempit jadi
+`["Read", "Glob", "Grep"]` — baca saja, tidak ada jalur menulis sama
+sekali. Ada tes yang menjaganya
+(`test_tool_menulis_dicabut_sampai_hook_bisa_dipercaya`). **Jangan
+kembalikan Edit/Write/Bash sebelum ada bukti baru bahwa hook benar-benar
+dipanggil**, karena tanpa itu artinya akses tulis penuh ke seluruh
+komputer tanpa pertanyaan.
+
+`--permission-mode manual` tetap bukan jalan keluar: ia **menolak**, bukan
+bertanya — tidak ada jalur menyetujui di tengah giliran.
 
 **Diam berarti tolak.** Kalau dialog izin tidak dijawab 60 detik, LYRA
 mati, atau tab Chrome tertutup — jawabannya otomatis tolak. Diverifikasi:

@@ -159,14 +159,28 @@ def test_keterangan_selalu_ada_isinya():
 
 # ---------- tool yang diberikan ke agent ----------
 
-def test_bash_sekarang_diberikan():
-    # Dulu dicabut karena batasnya tidak bisa dijamin. Sekarang hook yang
-    # menjaganya, dan keputusannya milik LYRA.
-    assert "Bash" in TOOL_DIPAKAI
+def test_tool_menulis_dicabut_sampai_hook_bisa_dipercaya():
+    """Pengaman darurat 2026-09-03 — jangan dikembalikan tanpa bukti baru.
+
+    Hook PreToolUse terbukti TIDAK dipanggil Claude Code untuk tool yang
+    sudah ada di --allowedTools: perintah suara "buat folder tes 04 di
+    Documents" benar-benar membuat folder di luar proyek tanpa satu pun
+    dialog izin. Tiga lapis milik LYRA sendiri (periksa(), endpoint /izin,
+    hook_izin.py) semuanya diuji dan benar — remnya tidak pernah diinjak.
+
+    Selama itu belum beres, memberi tool tulis berarti akses tulis penuh ke
+    seluruh komputer tanpa pertanyaan. Lihat komentar di agent.py.
+    """
+    for t in ("Edit", "Write", "Bash", "MultiEdit", "NotebookEdit"):
+        assert t not in TOOL_DIPAKAI, (
+            f"{t} memberi akses tulis, dan hook yang seharusnya menahannya "
+            f"terbukti tidak dipanggil"
+        )
 
 
-def test_tool_baca_dan_tulis_diberikan():
-    for t in ("Read", "Edit", "Write", "Glob", "Grep"):
+def test_tool_membaca_tetap_diberikan():
+    """LYRA harus tetap berguna untuk bertanya soal kode."""
+    for t in ("Read", "Glob", "Grep"):
         assert t in TOOL_DIPAKAI
 
 

@@ -32,14 +32,35 @@ BATAS_BERSIH = 15.0
 
 # --restricted membuang tool yang menjalankan perintah kecuali disebut di sini.
 #
-# Bash sekarang diberikan lagi. Dulu dicabut karena batasnya ditentukan Claude
-# Code dan tidak bisa dijamin — `echo` lolos tanpa bisa dicegah. Sekarang hook
-# PreToolUse yang menjaganya, dan keputusannya milik permissions.py.
+# ============================================================================
+# BACA SAJA UNTUK SEMENTARA — 2026-09-03
+#
+# Tool yang menulis (Edit, Write, Bash) DICABUT sebagai pengaman darurat.
+#
+# Sebabnya: hook `PreToolUse` terbukti TIDAK dipanggil Claude Code untuk
+# tool yang sudah ada di --allowedTools. Dibuktikan hari ini — perintah
+# suara "buat folder tes 04 di Documents" benar-benar membuat folder di
+# luar folder proyek TANPA dialog izin muncul sama sekali.
+#
+# Tiga lapis milik LYRA sendiri semuanya diuji dan TERBUKTI BENAR:
+#   - permissions.periksa()  -> mengembalikan TANYA untuk skenario itu
+#   - endpoint /izin          -> menahan 61,8 detik lalu menolak (tidak dijawab)
+#   - hook_izin.py            -> allow untuk Read, deny saat server mati
+# Jadi remnya tidak rusak; remnya tidak pernah diinjak oleh Claude Code.
+#
+# Sampai akar masalahnya ketemu, jangan kembalikan tool tulis ke daftar ini.
+# Tanpa hook yang benar-benar dipanggil, --allowedTools yang dibuka lebar
+# berarti akses tulis penuh ke seluruh komputer tanpa satu pun pertanyaan.
+#
+# Verifikasi asli yang mencatat "hook deny benar-benar menahan" dilakukan
+# 2026-09-02 (spikes/HASIL.md baris 202). Claude Code sekarang 2.1.258 —
+# sesuatu berubah sejak itu dan perlu diselidiki ulang.
+# ============================================================================
 #
 # WebFetch, WebSearch, dan Task tetap tidak diberikan: perintah suara tidak
 # perlu akses jaringan, dan subagent menyulitkan penelusuran siapa melakukan
 # apa saat ada yang salah.
-TOOL_DIPAKAI = ["Read", "Edit", "Write", "Glob", "Grep", "Bash"]
+TOOL_DIPAKAI = ["Read", "Glob", "Grep"]
 
 
 @dataclass
