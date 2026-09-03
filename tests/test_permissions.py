@@ -2,16 +2,16 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.agent import TOOL_DIPAKAI
-from jarvis.permissions import Keputusan, jelaskan, periksa
+from lyra.agent import TOOL_DIPAKAI
+from lyra.permissions import Keputusan, jelaskan, periksa
 
-PROYEK = Path("C:/Users/ASUS/JARVIS")
+PROYEK = Path("C:/Users/ASUS/LYRA")
 
 
 # ---------- yang boleh jalan tanpa bertanya ----------
 
 @pytest.mark.parametrize("tool,args", [
-    ("Read", {"file_path": "C:/Users/ASUS/JARVIS/main.py"}),
+    ("Read", {"file_path": "C:/Users/ASUS/LYRA/main.py"}),
     ("Read", {"file_path": "C:/Users/ASUS/Documents/catatan.txt"}),  # di luar proyek
     ("Read", {"file_path": "D:/arsip/laporan.pdf"}),                 # drive lain
     ("Grep", {"pattern": "def "}),
@@ -22,8 +22,8 @@ def test_membaca_bebas_di_mana_pun(tool, args):
 
 
 @pytest.mark.parametrize("berkas", [
-    "C:/Users/ASUS/JARVIS/jarvis/ui.py",
-    "C:/Users/ASUS/JARVIS/sub/folder/baru.txt",
+    "C:/Users/ASUS/LYRA/lyra/ui.py",
+    "C:/Users/ASUS/LYRA/sub/folder/baru.txt",
     "catatan.md",                                    # relatif = dalam proyek
 ])
 def test_menulis_di_dalam_proyek_bebas(berkas):
@@ -160,7 +160,7 @@ def test_keterangan_selalu_ada_isinya():
 
 def test_bash_sekarang_diberikan():
     # Dulu dicabut karena batasnya tidak bisa dijamin. Sekarang hook yang
-    # menjaganya, dan keputusannya milik JARVIS.
+    # menjaganya, dan keputusannya milik LYRA.
     assert "Bash" in TOOL_DIPAKAI
 
 

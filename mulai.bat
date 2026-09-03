@@ -1,8 +1,8 @@
 @echo off
-REM Menyalakan JARVIS. Klik dua kali berkas ini.
-REM Jendela ini harus tetap terbuka selama JARVIS dipakai.
+REM Menyalakan LYRA. Klik dua kali berkas ini.
+REM Jendela ini harus tetap terbuka selama LYRA dipakai.
 
-title JARVIS
+title LYRA
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\python.exe" (
@@ -18,7 +18,7 @@ if not exist ".venv\Scripts\python.exe" (
 if defined ANTHROPIC_API_KEY (
     echo.
     echo   PERINGATAN: ANTHROPIC_API_KEY terpasang.
-    echo   Kunci itu menimpa login langganan Anda dan JARVIS akan
+    echo   Kunci itu menimpa login langganan Anda dan LYRA akan
     echo   menagih kredit API. Hapus dulu variabel itu.
     echo.
     pause
@@ -26,12 +26,12 @@ if defined ANTHROPIC_API_KEY (
 )
 
 echo.
-echo   Menyalakan JARVIS...
+echo   Menyalakan LYRA...
 echo   Tutup jendela ini untuk menghentikannya.
 echo.
 
-".venv\Scripts\python.exe" -m jarvis.main
+".venv\Scripts\python.exe" -m lyra.main
 
 echo.
-echo   JARVIS berhenti.
+echo   LYRA berhenti.
 pause

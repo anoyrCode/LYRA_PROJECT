@@ -16,7 +16,7 @@ def ubah_kombinasi(teks: str | None) -> str:
     """Periksa kombinasi hotkey.
 
     Kombinasi tanpa tombol pengubah akan terpicu saat mengetik biasa — itu
-    membuat JARVIS mendengarkan tanpa diminta, jadi ditolak.
+    membuat LYRA mendengarkan tanpa diminta, jadi ditolak.
     """
     teks = (teks or "").strip()
     if not teks:

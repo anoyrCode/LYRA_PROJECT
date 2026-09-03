@@ -1,10 +1,10 @@
-"""Hook PreToolUse: bertanya ke JARVIS sebelum tool berbahaya dijalankan.
+"""Hook PreToolUse: bertanya ke LYRA sebelum tool berbahaya dijalankan.
 
 Dipanggil Claude Code sebagai proses terpisah setiap kali agent hendak
-memakai tool. Menerima JSON di stdin, bertanya ke JARVIS lewat HTTP, dan
+memakai tool. Menerima JSON di stdin, bertanya ke LYRA lewat HTTP, dan
 mengembalikan keputusan izin.
 
-Prinsip terpenting: **apa pun yang gagal berarti tolak.** JARVIS mati, tab
+Prinsip terpenting: **apa pun yang gagal berarti tolak.** LYRA mati, tab
 Chrome tertutup, jaringan lokal bermasalah, pengguna diam — semuanya berujung
 "tidak". Rem yang macet harus macet dalam keadaan mengerem.
 """
@@ -15,7 +15,7 @@ import sys
 import urllib.error
 import urllib.request
 
-BATAS_DETIK = 90          # sedikit di atas batas tunggu JARVIS
+BATAS_DETIK = 90          # sedikit di atas batas tunggu LYRA
 
 
 def jawab(boleh: bool, alasan: str) -> None:
@@ -33,13 +33,13 @@ def main() -> None:
     try:
         port = int(sys.argv[1])
     except (IndexError, ValueError):
-        jawab(False, "JARVIS: port tidak diberikan ke hook.")
+        jawab(False, "LYRA: port tidak diberikan ke hook.")
         return
 
     try:
         masuk = json.load(sys.stdin)
     except Exception:
-        jawab(False, "JARVIS: permintaan tidak bisa dibaca.")
+        jawab(False, "LYRA: permintaan tidak bisa dibaca.")
         return
 
     muatan = json.dumps({
@@ -58,13 +58,13 @@ def main() -> None:
         with urllib.request.urlopen(permintaan, timeout=BATAS_DETIK) as r:
             hasil = json.loads(r.read().decode("utf-8"))
     except urllib.error.URLError:
-        jawab(False, "JARVIS tidak bisa dihubungi, jadi aksi ini ditolak.")
+        jawab(False, "LYRA tidak bisa dihubungi, jadi aksi ini ditolak.")
         return
     except Exception:
-        jawab(False, "JARVIS gagal menjawab, jadi aksi ini ditolak.")
+        jawab(False, "LYRA gagal menjawab, jadi aksi ini ditolak.")
         return
 
-    jawab(bool(hasil.get("boleh")), hasil.get("alasan", "Dijawab lewat JARVIS."))
+    jawab(bool(hasil.get("boleh")), hasil.get("alasan", "Dijawab lewat LYRA."))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Tampilan JARVIS.
+"""Tampilan LYRA.
 
 Antarmukanya ada di browser, bukan di tkinter. tkinter tidak punya sudut
 membulat, bayangan, gradien, maupun animasi halus — apa pun yang dibuat di
@@ -15,7 +15,7 @@ Telinga.tanya_izin() lalu langsung ke halaman — modul ini tidak terlibat.
 """
 from __future__ import annotations
 
-from jarvis import tts
+from lyra import tts
 
 BATAS_DENGAR = 200
 
@@ -69,7 +69,7 @@ class Tampilan:
     async def ucapkan(self, teks: str, suara: str) -> None:
         """Buat audio lalu kirim ke browser untuk dimainkan.
 
-        Kegagalan suara tidak boleh menghentikan JARVIS — hasilnya masih
+        Kegagalan suara tidak boleh menghentikan LYRA — hasilnya masih
         terbaca di halaman.
         """
         try:

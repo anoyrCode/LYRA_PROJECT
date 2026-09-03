@@ -2,19 +2,19 @@ from pathlib import Path
 
 import pytest
 
-import jarvis.main
-from jarvis.agent import Hasil
-from jarvis.main import satu_putaran, sebut_hotkey, sesi_kedaluwarsa
+import lyra.main
+from lyra.agent import Hasil
+from lyra.main import satu_putaran, sebut_hotkey, sesi_kedaluwarsa
 
 
 @pytest.fixture(autouse=True)
 def jangan_tulis_log_asli(monkeypatch):
-    """Tes tidak boleh menulis ke logs/ milik JARVIS yang sungguhan.
+    """Tes tidak boleh menulis ke logs/ milik LYRA yang sungguhan.
 
     Tanpa ini, menjalankan pytest meninggalkan baris palsu di log harian dan
     membuat log tidak bisa dipercaya saat menelusuri masalah nyata.
     """
-    monkeypatch.setattr(jarvis.main, "_catat", lambda baris: None)
+    monkeypatch.setattr(lyra.main, "_catat", lambda baris: None)
 
 
 class OtakPalsu:
@@ -59,7 +59,7 @@ class TampilanPalsu:
 
 class Konfig:
     suara = "id-ID-ArdiNeural"
-    proyek_aktif = Path("C:/Users/ASUS/JARVIS")
+    proyek_aktif = Path("C:/Users/ASUS/LYRA")
     batas_detik = 60
     menit_kedaluwarsa = 15
 
@@ -138,7 +138,7 @@ async def test_lampu_menyala_kerja_lalu_kembali_diam():
 async def test_otak_gagal_tidak_menjatuhkan_putaran():
     diucapkan, ucap = perekam()
     tampilan = TampilanPalsu()
-    # Tidak boleh melempar keluar — JARVIS harus kembali menunggu pemicu.
+    # Tidak boleh melempar keluar — LYRA harus kembali menunggu pemicu.
     await satu_putaran(OtakMeledak(), tampilan, Konfig(), ucap, "apa saja")
     assert diucapkan, "kegagalan harus terdengar, bukan didiamkan"
     assert tampilan.detail, "jejak kegagalan harus muncul di layar"

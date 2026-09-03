@@ -1,6 +1,6 @@
 import pytest
 
-from jarvis.hotkey import ubah_kombinasi
+from lyra.hotkey import ubah_kombinasi
 
 
 def test_kombinasi_valid_diterima():

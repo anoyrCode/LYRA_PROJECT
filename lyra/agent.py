@@ -1,6 +1,6 @@
 """Menjaga satu proses claude tetap hidup dan mengirim perintah ke dalamnya.
 
-Proses dinyalakan sekali saat JARVIS mulai. Diukur 2026-09-02 di mesin
+Proses dinyalakan sekali saat LYRA mulai. Diukur 2026-09-02 di mesin
 sasaran: memanggil `claude -p` per perintah memakan 8,8-10,5 detik, sementara
 proses yang dijaga hidup mulai menjawab dalam 0,02 detik dan menyelesaikan
 perintah sederhana dalam 2,5 detik.
@@ -9,7 +9,7 @@ Keamanannya BUKAN dari --permission-mode manual. Mode itu sempat dipakai lalu
 dibuang: ia menolak, bukan bertanya, dan tidak ada jalur menyetujui di tengah
 giliran (spikes/HASIL.md). Sekarang lapisan bawaan Claude Code dibuka lebar
 lewat --allowedTools, dan yang menjadi rem adalah hook PreToolUse — dengan
-keputusan milik jarvis/permissions.py, bukan milik Claude Code.
+keputusan milik lyra/permissions.py, bukan milik Claude Code.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from jarvis.config import Konfigurasi
+from lyra.config import Konfigurasi
 
 BATAS_RINGKASAN = 200
 
@@ -52,7 +52,7 @@ def tulis_setelan_hook(tujuan: Path, port: int) -> Path:
     """Tulis berkas setelan yang memasang hook izin, lalu kembalikan path-nya.
 
     Hook dipanggil sebelum setiap pemakaian tool berisiko dan menanyakannya ke
-    JARVIS lewat port ini.
+    LYRA lewat port ini.
     """
     hook = Path(__file__).parent / "hook_izin.py"
     berkas = Path(tujuan) / "hook.settings.json"
@@ -118,7 +118,7 @@ def ambil_ringkasan(detail: str) -> str:
 
 
 def pesan_penolakan(ditolak: list[str]) -> str:
-    """Jelaskan kenapa aksi gagal, supaya pengguna tidak mengira JARVIS rusak.
+    """Jelaskan kenapa aksi gagal, supaya pengguna tidak mengira LYRA rusak.
 
     Sekarang jarang terpakai: penolakan biasanya datang dari hook, dan agent
     sudah menjelaskannya sendiri. Tetap dipertahankan untuk penolakan yang
@@ -165,7 +165,7 @@ class Otak:
             # berhenti menatap layar diam selama empat detik.
             "--include-partial-messages",
             # --restricted mengabaikan settings.json pengguna. WAJIB: tanpa ini,
-            # daftar izin pribadi pengguna digabung dengan daftar putih JARVIS.
+            # daftar izin pribadi pengguna digabung dengan daftar putih LYRA.
             # Diukur 2026-09-02: tanpa flag ini, "git push" dan "npm install"
             # benar-benar dijalankan karena keduanya ada di izin pribadi
             # pengguna — npm bahkan menulis ke folder home. Ini bukan
@@ -173,7 +173,7 @@ class Otak:
             "--restricted",
             "--tools", ",".join(TOOL_DIPAKAI),
             # Lapisan izin bawaan sengaja dibuka lebar. Yang menjadi rem
-            # adalah hook, karena keputusannya milik JARVIS dan bisa dijamin.
+            # adalah hook, karena keputusannya milik LYRA dan bisa dijamin.
             # Membiarkan lapisan bawaan ikut menahan justru berbahaya: aksi
             # yang sudah Anda izinkan bisa tetap tertolak diam-diam.
             #

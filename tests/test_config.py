@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.config import muat, periksa_api_key
+from lyra.config import muat, periksa_api_key
 
 ISI = """
 [hotkey]
@@ -26,8 +26,8 @@ nada = "+55Hz"
 menit_kedaluwarsa = 15
 
 [proyek]
-aktif = "C:/Users/ASUS/JARVIS"
-daftar = ["C:/Users/ASUS/JARVIS"]
+aktif = "C:/Users/ASUS/LYRA"
+daftar = ["C:/Users/ASUS/LYRA"]
 """
 
 
@@ -43,14 +43,14 @@ def test_membaca_nilai_dasar(berkas):
     assert k.model == "sonnet"
     assert k.port == 8765
     assert k.menit_kedaluwarsa == 15
-    assert k.proyek_aktif == Path("C:/Users/ASUS/JARVIS")
+    assert k.proyek_aktif == Path("C:/Users/ASUS/LYRA")
     assert k.laju == "+15%"
     assert k.nada == "+55Hz"
 
 
 def test_konfigurasi_lama_tanpa_laju_dan_nada_tetap_terbaca(tmp_path):
     """Konfigurasi yang dibuat sebelum setelan suara ada jangan sampai
-    membuat JARVIS gagal menyala."""
+    membuat LYRA gagal menyala."""
     p = tmp_path / "lama.toml"
     p.write_text(ISI.replace('laju = "+15%"\n', "").replace('nada = "+55Hz"\n', ""),
                  encoding="utf-8")

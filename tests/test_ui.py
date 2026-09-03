@@ -1,4 +1,4 @@
-from jarvis.ui import Tampilan, potong
+from lyra.ui import Tampilan, potong
 
 
 class TelingaPalsu:

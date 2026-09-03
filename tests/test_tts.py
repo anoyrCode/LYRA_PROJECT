@@ -2,7 +2,7 @@ import base64
 
 import pytest
 
-from jarvis.tts import jadikan_audio, jadikan_data_uri
+from lyra.tts import jadikan_audio, jadikan_data_uri
 
 SUARA = "id-ID-ArdiNeural"
 

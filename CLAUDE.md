@@ -1,21 +1,21 @@
-# JARVIS
+# LYRA
 
 Asisten coding berbasis suara. Tahan hotkey (atau klik tombol di Chrome),
-bicara, JARVIS mengerjakan lewat Claude Code dan menjawab dengan suara.
+bicara, LYRA mengerjakan lewat Claude Code dan menjawab dengan suara.
 
 **Baca ini dulu di setiap sesi baru** — sebagian besar isinya adalah jebakan
 yang sudah pernah menipu, dicatat supaya tidak terulang.
 
 ## Apa ini, singkatnya
 
-- Backend Python (`jarvis/`) menjaga satu proses `claude` tetap hidup, bukan
+- Backend Python (`lyra/`) menjaga satu proses `claude` tetap hidup, bukan
   memanggilnya per perintah — memanggil per perintah butuh 8–10 detik,
   proses yang dijaga hidup mulai menjawab dalam <2 detik.
-- Antarmukanya **di browser** (`jarvis/ear_page.html`), bukan tkinter.
+- Antarmukanya **di browser** (`lyra/ear_page.html`), bukan tkinter.
   tkinter dicoba dulu dan dibuang — tidak bisa dibuat terlihat modern.
   Halaman itu juga jadi mikrofon (Web Speech API) dan speaker (Audio API).
 - Otaknya Claude Code lewat langganan yang sudah ada — **bukan API key**.
-  `ANTHROPIC_API_KEY` tidak boleh terpasang; kalau ada, JARVIS menolak jalan
+  `ANTHROPIC_API_KEY` tidak boleh terpasang; kalau ada, LYRA menolak jalan
   karena kunci itu diam-diam menang atas login langganan.
 - Biaya: Rp 0 tambahan. Satu-satunya beban adalah kuota langganan Claude Code.
 
@@ -24,15 +24,15 @@ yang sudah pernah menipu, dicatat supaya tidak terulang.
 Klik dua kali `mulai.bat`, atau:
 
 ```powershell
-.\.venv\Scripts\python.exe -m jarvis.main
+.\.venv\Scripts\python.exe -m lyra.main
 ```
 
 Lalu buka `http://localhost:8766/` di Chrome dan izinkan mikrofon. Port
 `8765` dipakai WebSocket, `8766` untuk halaman — kalau salah satunya bentrok,
-JARVIS sekarang memberi pesan jelas (bukan traceback) dan menyebut port mana
+LYRA sekarang memberi pesan jelas (bukan traceback) dan menyebut port mana
 yang terpakai.
 
-**Kalau port bentrok:** biasanya instance JARVIS lama masih hidup (termasuk
+**Kalau port bentrok:** biasanya instance LYRA lama masih hidup (termasuk
 yang dijalankan Claude selama sesi pengembangan). Cek dengan
 `Get-NetTCPConnection -LocalPort 8765,8766` sebelum menyalakan lagi.
 
@@ -62,17 +62,17 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 
 | Berkas | Isi |
 |---|---|
-| `jarvis/agent.py` | Menjaga proses `claude` hidup, menyusun baris perintahnya |
-| `jarvis/permissions.py` | Aturan apa yang bebas vs perlu izin — **milik JARVIS, bukan Claude Code** |
-| `jarvis/hook_izin.py` | Hook `PreToolUse` yang dipanggil Claude Code, bertanya ke JARVIS lewat HTTP |
-| `jarvis/ear.py` | Server WebSocket + HTTP, termasuk endpoint `/izin` untuk approval |
-| `jarvis/ear_page.html` | Seluruh antarmuka — mikrofon, dialog izin, percakapan, suara |
-| `jarvis/vendor/` | three.js (versi dikunci) untuk inti partikel — dilayani lokal |
-| `jarvis/tts.py` | edge-tts → data URI, diputar browser (PowerShell terbukti tidak andal) |
-| `jarvis/ui.py` | Jembatan tipis: memanggil `telinga.kirim()` dengan JSON |
-| `config/jarvis.toml` | Model, suara, hotkey, proyek aktif |
-| `config/watak.md` | Kepribadian JARVIS — teks biasa, boleh diedit bebas |
-| `config/hook.settings.json` | **Dibuat ulang otomatis** tiap JARVIS menyala, jangan disunting manual |
+| `lyra/agent.py` | Menjaga proses `claude` hidup, menyusun baris perintahnya |
+| `lyra/permissions.py` | Aturan apa yang bebas vs perlu izin — **milik LYRA, bukan Claude Code** |
+| `lyra/hook_izin.py` | Hook `PreToolUse` yang dipanggil Claude Code, bertanya ke LYRA lewat HTTP |
+| `lyra/ear.py` | Server WebSocket + HTTP, termasuk endpoint `/izin` untuk approval |
+| `lyra/ear_page.html` | Seluruh antarmuka — mikrofon, dialog izin, percakapan, suara |
+| `lyra/vendor/` | three.js (versi dikunci) untuk inti partikel — dilayani lokal |
+| `lyra/tts.py` | edge-tts → data URI, diputar browser (PowerShell terbukti tidak andal) |
+| `lyra/ui.py` | Jembatan tipis: memanggil `telinga.kirim()` dengan JSON |
+| `config/lyra.toml` | Model, suara, hotkey, proyek aktif |
+| `config/watak.md` | Kepribadian LYRA — teks biasa, boleh diedit bebas |
+| `config/hook.settings.json` | **Dibuat ulang otomatis** tiap LYRA menyala, jangan disunting manual |
 | `docs/superpowers/specs/` | Spesifikasi desain lengkap dengan alasan tiap keputusan |
 | `docs/superpowers/plans/` | Rencana implementasi 12 tugas |
 | `spikes/HASIL.md` | Bukti mentah semua eksperimen — baca ini kalau ragu soal keamanan |
@@ -88,7 +88,7 @@ memanggil `"claude"` langsung (`FileNotFoundError`). Selalu lewat
 **Watak dikirim sebagai PATH, bukan isi.** `claude` di Windows adalah berkas
 batch, dan batch tidak bisa menerima argumen berisi baris baru — prosesnya
 mati diam tanpa pesan apa pun. Pakai `--append-system-prompt-file`, jangan
-`--append-system-prompt`. Ini pernah bikin JARVIS "macet" tanpa error sama
+`--append-system-prompt`. Ini pernah bikin LYRA "macet" tanpa error sama
 sekali; butuh reproduksi manual untuk ketahuan.
 
 **`--restricted` wajib.** Tanpanya, sesi mewarisi `settings.json` pribadi
@@ -104,11 +104,11 @@ hook `PreToolUse` sepenuhnya — approval hilang tanpa tanda apa pun. Ada tes
 ternyata **menolak**, bukan bertanya — tidak ada jalur menyetujui di tengah
 giliran. Sekarang lapisan bawaan Claude Code dibuka lebar
 (`--allowedTools` semua tool), dan hook `PreToolUse` (`hook_izin.py`) jadi
-rem satu-satunya, dengan keputusan dari `permissions.py` milik JARVIS
+rem satu-satunya, dengan keputusan dari `permissions.py` milik LYRA
 sendiri. Diverifikasi dua arah: hook `deny` benar-benar menahan, hook
 `allow` benar-benar menembus.
 
-**Diam berarti tolak.** Kalau dialog izin tidak dijawab 60 detik, JARVIS
+**Diam berarti tolak.** Kalau dialog izin tidak dijawab 60 detik, LYRA
 mati, atau tab Chrome tertutup — jawabannya otomatis tolak. Diverifikasi:
 61,2 detik tanpa jawaban → `boleh=False`.
 
@@ -139,7 +139,7 @@ satu langkah tanpa tanda apa pun. Lihat `_bersihkan_sisa()` di `agent.py`.
 **Bentrok port memberi DUA nomor galat berbeda di Windows.** Port WebSocket
 memberi 10048 (WSAEADDRINUSE), port halaman memberi 13 (WSAEACCES) karena
 `HTTPServer` menyalakan `SO_REUSEADDR`. Dulu hanya 10048 yang dikenali, jadi
-kasus tersering — dua JARVIS menyala berbarengan — justru yang lolos jadi
+kasus tersering — dua LYRA menyala berbarengan — justru yang lolos jadi
 traceback. Sekarang `Telinga` melempar `PortTerpakai` yang membawa nomor
 portnya; jangan kembali menebak port di `main.py`.
 
@@ -147,7 +147,7 @@ portnya; jangan kembali menebak port di `main.py`.
 `ear_page.html` sengaja dipisah tiga: otak halaman (WebSocket, mikrofon,
 dialog izin) di skrip biasa yang wajib jalan, lalu latar plasma, lalu inti
 partikel di module terpisah. Kalau three.js atau WebGL gagal, dua lapis
-hiasan mati sendiri dan JARVIS tetap terpakai. Jangan menggabungkan
+hiasan mati sendiri dan LYRA tetap terpakai. Jangan menggabungkan
 ketiganya jadi satu skrip.
 
 **Tampilan berhenti menggambar saat tab tersembunyi, dan turun sendiri

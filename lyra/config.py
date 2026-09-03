@@ -106,7 +106,7 @@ def periksa_api_key() -> str | None:
     if os.environ.get("ANTHROPIC_API_KEY"):
         return (
             "ANTHROPIC_API_KEY terpasang di lingkungan ini. Kunci itu akan "
-            "menimpa login langganan Anda dan JARVIS akan menagih kredit API. "
+            "menimpa login langganan Anda dan LYRA akan menagih kredit API. "
             "Hapus variabel itu lalu jalankan ulang."
         )
     return None

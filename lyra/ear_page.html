@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JARVIS</title>
+<title>LYRA</title>
 
 <!--
   Tampilan mengikuti APEX-UI (github.com/RubenM1990/APEX-UI, kode MIT):
@@ -17,7 +17,7 @@
     2. skrip biasa  — latar plasma, WebGL mentah        (boleh gagal)
     3. skrip module — inti partikel, three.js           (boleh gagal)
   Kalau three.js atau WebGL tidak ada, dua lapis hiasan itu mati sendiri dan
-  JARVIS tetap bisa dipakai. Hiasan tidak boleh menjatuhkan alat kerja.
+  LYRA tetap bisa dipakai. Hiasan tidak boleh menjatuhkan alat kerja.
 -->
 
 <style>
@@ -512,7 +512,7 @@
       <span class="lampu"></span>
       <span id="keadaan">menghubungkan</span>
     </div>
-    <span class="merek">JARVIS</span>
+    <span class="merek">LYRA</span>
   </div>
 
   <div class="panggung">
@@ -644,7 +644,7 @@
   window.J = {
     level: 0,          // level mikrofon 0..1, dari suara sungguhan
     keadaan: 'diam',   // diam | dengar | kerja | gagal | putus
-    bersuara: false,   // JARVIS sedang mengucapkan jawaban
+    bersuara: false,   // LYRA sedang mengucapkan jawaban
     frek: null,        // data frekuensi mikrofon untuk equalizer
     frekPada: 0,       // kapan data itu diambil, untuk tahu masih segar
   };
@@ -819,7 +819,7 @@
 
   /* ---------- jawaban yang sedang tumbuh ---------- */
   /* Otak butuh sekitar 4 detik untuk menjawab, tapi potongan pertamanya tiba
-     di 1,4 detik. Menampilkannya selagi tumbuh membuat JARVIS terasa hidup
+     di 1,4 detik. Menampilkannya selagi tumbuh membuat LYRA terasa hidup
      alih-alih membeku. Diganti jawaban utuh begitu selesai. */
   let tumbuhAktif = null;
 
@@ -842,7 +842,7 @@
       kotak.className = 'giliran masuk';
       const label = document.createElement('div');
       label.className = 'siapa';
-      label.textContent = 'jarvis';
+      label.textContent = 'lyra';
       const isi = document.createElement('div');
       isi.className = 'jawaban';
       kotak.append(label, isi);
@@ -870,11 +870,11 @@
       aliran.scrollTop = aliran.scrollHeight;
       return;
     }
-    giliran('jarvis', teks, 'jawaban');
+    giliran('lyra', teks, 'jawaban');
   }
 
   /* ---------- dialog izin ---------- */
-  /* Diam berarti tolak: kalau tidak dijawab, JARVIS sendiri yang menutupnya
+  /* Diam berarti tolak: kalau tidak dijawab, LYRA sendiri yang menutupnya
      dan menolak. Hitungan mundur ditampilkan supaya itu tidak mengagetkan. */
   const tirai   = document.getElementById('tirai');
   const izinAksi = document.getElementById('izinAksi');
@@ -932,7 +932,7 @@
     if (audioAktif) { audioAktif.pause(); audioAktif = null; }
     const a = new Audio(dataUri);
     audioAktif = a;
-    // Selagi JARVIS bicara, orb-nya beriak — sama seperti keadaan "speaking"
+    // Selagi LYRA bicara, orb-nya beriak — sama seperti keadaan "speaking"
     // di APEX, tapi dipicu suara yang benar-benar sedang diputar.
     window.J.bersuara = true;
     const selesai = () => { if (audioAktif === a) window.J.bersuara = false; };
@@ -943,7 +943,7 @@
       window.J.bersuara = false;
       // Chrome menolak memutar sebelum ada interaksi pengguna di halaman.
       // Setelah tombol pernah diklik sekali, ini tidak terjadi lagi.
-      giliran('jarvis', 'Klik halaman ini sekali supaya Chrome mengizinkan suara.',
+      giliran('lyra', 'Klik halaman ini sekali supaya Chrome mengizinkan suara.',
               'kosong');
     });
   }
@@ -1205,7 +1205,7 @@
     lalu = kini;
 
     // Sasarannya level mikrofon sungguhan, bukan sekadar "sedang bicara".
-    // Saat JARVIS menjawab, dinaikkan sedikit supaya latarnya ikut hidup.
+    // Saat LYRA menjawab, dinaikkan sedikit supaya latarnya ikut hidup.
     const sasaran = Math.min(1, window.J.level * 1.15 + (window.J.bersuara ? .45 : 0));
     suara += (sasaran - suara) * Math.min(dt * (sasaran > suara ? 8 : 2.4), 1);
 
@@ -1453,7 +1453,7 @@
     const fps = bingkai / (lewat / 1000);
     if (fps < 24) {
       sudahNilai = true;
-      console.warn(`JARVIS: ${fps.toFixed(1)} fps — hiasan dimatikan.`);
+      console.warn(`LYRA: ${fps.toFixed(1)} fps — hiasan dimatikan.`);
       if (window.__latarMati) window.__latarMati();
       if (window.__intiMati)  window.__intiMati();
       document.documentElement.classList.add('hemat');

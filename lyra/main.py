@@ -1,4 +1,4 @@
-"""Titik masuk JARVIS: merangkai telinga, otak, suara, dan tampilan."""
+"""Titik masuk LYRA: merangkai telinga, otak, suara, dan tampilan."""
 from __future__ import annotations
 
 import asyncio
@@ -6,14 +6,14 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from jarvis.agent import Otak
-from jarvis.config import muat, periksa_api_key
-from jarvis.ear import PortTerpakai, Telinga
-from jarvis.hotkey import Pendengar
-from jarvis.ui import Tampilan
+from lyra.agent import Otak
+from lyra.config import muat, periksa_api_key
+from lyra.ear import PortTerpakai, Telinga
+from lyra.hotkey import Pendengar
+from lyra.ui import Tampilan
 
 AKAR = Path(__file__).resolve().parent.parent
-BERKAS_KONFIG = AKAR / "config" / "jarvis.toml"
+BERKAS_KONFIG = AKAR / "config" / "lyra.toml"
 
 
 def _catat(baris: str) -> None:
@@ -54,7 +54,7 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
 
     Menerima teks yang sudah terdengar, dari jalur mana pun — hotkey maupun
     tombol di halaman. Tidak boleh melempar keluar: apa pun yang gagal,
-    JARVIS harus kembali menunggu pemicu berikutnya.
+    LYRA harus kembali menunggu pemicu berikutnya.
     """
     if not teks.strip():
         await tampilan.set_status("tidak terdengar", "diam")
@@ -104,28 +104,28 @@ async def jalankan() -> None:
     try:
         await telinga.mulai()
     except PortTerpakai as e:
-        # Port terpakai hampir selalu berarti JARVIS lain masih hidup.
+        # Port terpakai hampir selalu berarti LYRA lain masih hidup.
         # Traceback Python tidak menolong siapa pun di sini.
         #
-        # Port mananya disebutkan oleh Telinga, bukan ditebak di sini: JARVIS
+        # Port mananya disebutkan oleh Telinga, bukan ditebak di sini: LYRA
         # memakai dua port, dan menebak selalu salah untuk salah satunya.
-        print(f"\n  JARVIS sepertinya sudah jalan "
+        print(f"\n  LYRA sepertinya sudah jalan "
               f"(port {e.port} untuk {e.guna} sedang dipakai).\n")
         print(f"  Kalau iya, cukup buka http://localhost:{konfig.port + 1}/")
-        print("  Kalau tidak, tutup jendela JARVIS yang lama dulu, atau")
-        print("  ganti nomor port di config/jarvis.toml.")
+        print("  Kalau tidak, tutup jendela LYRA yang lama dulu, atau")
+        print("  ganti nomor port di config/lyra.toml.")
         print(f"  Untuk memeriksa: Get-NetTCPConnection -LocalPort "
               f"{konfig.port},{konfig.port + 1}\n")
         sys.exit(1)
     tampilan = Tampilan(telinga, laju=konfig.laju, nada=konfig.nada)
     # Permintaan izin diumumkan dengan suara supaya terdengar walau Chrome
-    # sedang tersembunyi — tanpa ini JARVIS terlihat menggantung tanpa sebab.
+    # sedang tersembunyi — tanpa ini LYRA terlihat menggantung tanpa sebab.
     telinga.ucap = lambda teks: tampilan.ucapkan(teks, konfig.suara)
 
     otak = Otak(konfig)
     await otak.nyalakan()
 
-    print(f"\n  JARVIS siap.")
+    print(f"\n  LYRA siap.")
     print(f"  Buka {telinga.alamat_halaman} di Chrome, izinkan mikrofon.")
     print(f"  Klik tombolnya, atau tekan {tombol} dari mana saja.")
     print(f"  Berhenti: Ctrl+C\n")

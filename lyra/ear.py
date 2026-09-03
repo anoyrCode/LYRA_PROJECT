@@ -1,4 +1,4 @@
-"""Telinga JARVIS: server WebSocket yang bicara dengan tab Chrome.
+"""Telinga LYRA: server WebSocket yang bicara dengan tab Chrome.
 
 Pengenalan suara terjadi di browser (Web Speech API), bukan di sini. Modul ini
 hanya menyuruh browser mulai mendengar dan menunggu teksnya kembali.
@@ -21,12 +21,12 @@ from pathlib import Path
 
 from websockets.asyncio.server import serve
 
-from jarvis.permissions import Keputusan, jelaskan, periksa
+from lyra.permissions import Keputusan, jelaskan, periksa
 
 HALAMAN = Path(__file__).parent / "ear_page.html"
 
 # Berkas pendamping halaman. Daftarnya sengaja tetap dan tertutup, bukan
-# "layani apa pun di folder vendor": server ini menyala selama JARVIS hidup,
+# "layani apa pun di folder vendor": server ini menyala selama LYRA hidup,
 # dan pemetaan alamat→berkas yang longgar berarti `..` di alamat bisa membaca
 # berkas mana pun di komputer. Dengan daftar tetap, nama yang tidak terdaftar
 # tidak pernah menyentuh cakram.
@@ -48,16 +48,16 @@ BATAS_IZIN = 60.0
 
 # Nomor galat yang berarti "port itu sudah ada yang punya".
 #
-# Windows memberi nomor berbeda untuk dua port yang dipakai JARVIS: port
+# Windows memberi nomor berbeda untuk dua port yang dipakai LYRA: port
 # WebSocket memberi 10048 (WSAEADDRINUSE), sementara port halaman memberi 13
 # (WSAEACCES) karena HTTPServer menyalakan SO_REUSEADDR. Dulu hanya 10048 yang
 # dikenali, jadi bentrok di port halaman — justru kasus yang paling sering,
-# dua JARVIS menyala berbarengan — tetap muncul sebagai traceback.
+# dua LYRA menyala berbarengan — tetap muncul sebagai traceback.
 _GALAT_BENTROK = {13, 48, 98, 10013, 10048}
 
 
 class PortTerpakai(OSError):
-    """Port yang dibutuhkan JARVIS sedang dipakai proses lain.
+    """Port yang dibutuhkan LYRA sedang dipakai proses lain.
 
     Membawa nomor port dan kegunaannya supaya pesan ke pengguna bisa menyebut
     port yang benar-benar bermasalah, bukan menebak.
@@ -115,7 +115,7 @@ class _Handler(BaseHTTPRequestHandler):
             boleh, alasan = masa.result(timeout=BATAS_IZIN + 5)
         except Exception as e:
             # Gagal apa pun berarti tolak — rem yang macet harus mengerem.
-            boleh, alasan = False, f"JARVIS gagal bertanya: {e!r}"
+            boleh, alasan = False, f"LYRA gagal bertanya: {e!r}"
 
         isi = json.dumps({"boleh": boleh, "alasan": alasan}).encode("utf-8")
         self.send_response(200)
@@ -131,7 +131,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         # Alamat lain tetap mengembalikan halaman, seperti sebelumnya: salah
-        # ketik dan /favicon.ico lebih baik memperlihatkan JARVIS daripada 404.
+        # ketik dan /favicon.ico lebih baik memperlihatkan LYRA daripada 404.
         isi = (
             HALAMAN.read_text(encoding="utf-8")
             .replace("__PORT_WS__", str(self.port_ws))
@@ -163,7 +163,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(isi)
 
     def log_message(self, *a):
-        pass          # jangan mengotori keluaran JARVIS
+        pass          # jangan mengotori keluaran LYRA
 
 
 class Telinga:
@@ -240,7 +240,7 @@ class Telinga:
 
     async def kirim(self, data: dict) -> None:
         """Kirim pembaruan ke halaman. Diam saja kalau tab belum terbuka —
-        kehilangan pembaruan tampilan tidak boleh menjatuhkan JARVIS."""
+        kehilangan pembaruan tampilan tidak boleh menjatuhkan LYRA."""
         if not self.terhubung:
             return
         try:
@@ -261,7 +261,7 @@ class Telinga:
         keterangan = jelaskan(tool, args)
 
         if not self.terhubung:
-            return False, "Halaman JARVIS tidak terbuka, jadi tidak bisa bertanya."
+            return False, "Halaman LYRA tidak terbuka, jadi tidak bisa bertanya."
 
         self._nomor_izin += 1
         nomor = str(self._nomor_izin)
@@ -297,7 +297,7 @@ class Telinga:
                 f"Tab telinga tidak terhubung. Buka {self.alamat_halaman} di Chrome."
             )
         # Buang sisa hasil lama: teks yang datang terlambat dari perintah
-        # sebelumnya akan membuat JARVIS mengerjakan hal yang salah.
+        # sebelumnya akan membuat LYRA mengerjakan hal yang salah.
         while not self._masuk.empty():
             self._masuk.get_nowait()
 

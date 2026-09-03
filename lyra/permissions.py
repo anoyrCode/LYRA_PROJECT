@@ -1,6 +1,6 @@
 """Memutuskan aksi mana yang boleh jalan langsung dan mana yang harus ditanya.
 
-Keputusan ini milik JARVIS, bukan Claude Code, dan ditegakkan lewat hook
+Keputusan ini milik LYRA, bukan Claude Code, dan ditegakkan lewat hook
 PreToolUse. Ini memperbaiki kelemahan rancangan sebelumnya: dulu batasnya
 ditentukan Claude Code, dan perintah seperti `echo` lolos tanpa bisa dicegah
 (lihat spikes/HASIL.md).

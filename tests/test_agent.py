@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from jarvis.agent import Otak, ambil_ringkasan, cari_claude, pesan_penolakan
+from lyra.agent import Otak, ambil_ringkasan, cari_claude, pesan_penolakan
 
 
 class KonfigPalsu:
@@ -9,11 +9,11 @@ class KonfigPalsu:
     effort = "medium"
     batas_detik = 60
     port = 8765
-    proyek_aktif = Path("C:/Users/ASUS/JARVIS")
+    proyek_aktif = Path("C:/Users/ASUS/LYRA")
 
     def __init__(self, berkas_watak=None, sumber=None):
         self.berkas_watak = berkas_watak
-        self.sumber = sumber or Path("C:/Users/ASUS/JARVIS/config/jarvis.toml")
+        self.sumber = sumber or Path("C:/Users/ASUS/LYRA/config/lyra.toml")
 
 
 def test_tidak_ada_argumen_yang_mengandung_baris_baru():
@@ -93,7 +93,7 @@ def test_potongan_berhenti_di_akhir_kalimat():
     """Memotong di tengah kata membuat suaranya terdengar putus. Ini pernah
     terjadi: 'beresin file yang ber' lalu diam."""
     panjang = (
-        "Oke deh, jadi gini. Aku ini JARVIS, asisten coding yang nemenin kamu "
+        "Oke deh, jadi gini. Aku ini LYRA, asisten coding yang nemenin kamu "
         "lewat suara. Kamu tinggal ngomong aja mau ngapain, entah itu ngecek "
         "kode yang error, nambah fitur baru, atau beresin file yang berantakan "
         "biar rapi lagi dan enak dibaca."

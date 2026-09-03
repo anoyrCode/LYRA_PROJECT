@@ -1,4 +1,4 @@
-# JARVIS
+# LYRA
 
 Asisten coding yang dikendalikan suara. Tahan hotkey, bicara, lepas — agent
 mengerjakan di proyek yang aktif, menjawab satu kalimat dengan suara, dan
@@ -10,7 +10,7 @@ tambahan.**
 ## Menjalankan
 
 Klik dua kali **`mulai.bat`**. Jendela hitam yang muncul harus tetap terbuka —
-di situlah JARVIS hidup. Menutupnya berarti mematikan JARVIS.
+di situlah LYRA hidup. Menutupnya berarti mematikan LYRA.
 
 Lalu buka **http://localhost:8766/** di Chrome dan izinkan mikrofon. Biarkan
 tab itu terbuka — itu telinganya.
@@ -23,13 +23,13 @@ Ada dua cara memberi perintah:
 Lewat terminal, kalau lebih suka:
 
 ```powershell
-cd C:\Users\ASUS\JARVIS
-.\.venv\Scripts\python.exe -m jarvis.main
+cd C:\Users\ASUS\LYRA
+.\.venv\Scripts\python.exe -m lyra.main
 ```
 
 ## Apa yang boleh dilakukan
 
-JARVIS bisa menyentuh seluruh komputer, tapi aksi yang berisiko selalu minta
+LYRA bisa menyentuh seluruh komputer, tapi aksi yang berisiko selalu minta
 izin Anda dulu.
 
 **Jalan langsung tanpa bertanya:**
@@ -48,7 +48,7 @@ izin Anda dulu.
 
 ### Diam berarti tolak
 
-Kalau dialognya tidak dijawab dalam 60 detik, JARVIS mati, atau tab Chrome
+Kalau dialognya tidak dijawab dalam 60 detik, LYRA mati, atau tab Chrome
 tertutup — jawabannya otomatis **tolak**. Rem yang macet harus macet dalam
 keadaan mengerem.
 
@@ -62,15 +62,15 @@ mengklik "izinkan" tanpa membaca. Saat itu terjadi, remnya sudah tidak
 berfungsi. Kalau mulai terasa begitu, **persempit aksesnya** — jangan tambah
 aturan otomatis-izinkan.
 
-Aturan lengkapnya ada di `jarvis/permissions.py`, dan itu keputusan JARVIS
+Aturan lengkapnya ada di `lyra/permissions.py`, dan itu keputusan LYRA
 sendiri — bukan Claude Code.
 
 ## Pengaturan
 
-`config/jarvis.toml` — hotkey, model, proyek aktif, suara, batas waktu sesi.
+`config/lyra.toml` — hotkey, model, proyek aktif, suara, batas waktu sesi.
 
 **Jangan memasang `ANTHROPIC_API_KEY`.** Kunci itu diam-diam menang atas login
-langganan dan membuat JARVIS menagih kredit API. JARVIS menolak jalan kalau
+langganan dan membuat LYRA menagih kredit API. LYRA menolak jalan kalau
 menemukannya.
 
 ## Pengembangan

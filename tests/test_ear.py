@@ -6,10 +6,10 @@ import urllib.request
 import pytest
 from websockets.asyncio.client import connect
 
-from jarvis.ear import PortTerpakai, Telinga
+from lyra.ear import PortTerpakai, Telinga
 
 # Port khusus tes, dijauhkan dari port konfigurasi (8765) supaya tidak
-# bentrok dengan JARVIS yang mungkin sedang jalan.
+# bentrok dengan LYRA yang mungkin sedang jalan.
 PORT = 8890
 
 
@@ -81,7 +81,7 @@ async def test_tombol_halaman_juga_sampai_ke_python():
 
 
 async def test_kirim_tanpa_klien_tidak_meledak():
-    """Halaman belum dibuka bukan alasan JARVIS berhenti."""
+    """Halaman belum dibuka bukan alasan LYRA berhenti."""
     t = Telinga(port=PORT + 8, bahasa="id-ID")
     await t.mulai()
     try:
@@ -106,7 +106,7 @@ async def test_kirim_sampai_ke_halaman():
 
 async def test_sisa_teks_lama_dibuang():
     """Hasil dengar yang datang terlambat tidak boleh dipakai untuk perintah
-    berikutnya — itu akan membuat JARVIS mengerjakan hal yang salah."""
+    berikutnya — itu akan membuat LYRA mengerjakan hal yang salah."""
     t = Telinga(port=PORT + 4, bahasa="id-ID")
     await t.mulai()
     try:
@@ -148,7 +148,7 @@ async def test_halaman_telinga_dilayani():
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT + 6}/", timeout=3) as r:
             isi = r.read().decode("utf-8")
-        assert "<title>JARVIS</title>" in isi
+        assert "<title>LYRA</title>" in isi
         assert 'id="bicara"' in isi              # tombol tekan-untuk-bicara ada
         assert str(PORT + 5) in isi              # port WebSocket disisipkan
         assert "id-ID" in isi
@@ -205,7 +205,7 @@ async def test_path_tak_dikenal_tetap_mengembalikan_halaman():
         with urllib.request.urlopen(
             f"http://127.0.0.1:{PORT + 25}/entah-apa", timeout=3
         ) as r:
-            assert "<title>JARVIS</title>" in r.read().decode("utf-8")
+            assert "<title>LYRA</title>" in r.read().decode("utf-8")
     finally:
         await t.tutup()
 
@@ -224,7 +224,7 @@ async def test_vendor_tidak_bisa_dipakai_menjangkau_berkas_lain():
                 isi = r.read().decode("utf-8", "replace")
             # Bukan 404 — path tak dikenal memang mengembalikan halaman.
             # Yang penting: isinya halaman, bukan berkas sumber.
-            assert "<title>JARVIS</title>" in isi
+            assert "<title>LYRA</title>" in isi
             assert "import asyncio" not in isi
     finally:
         await t.tutup()
@@ -233,7 +233,7 @@ async def test_vendor_tidak_bisa_dipakai_menjangkau_berkas_lain():
 # ---------- port yang bentrok ----------
 
 def _tahan(port: int) -> socket.socket:
-    """Duduki satu port, seperti JARVIS lama yang masih hidup."""
+    """Duduki satu port, seperti LYRA lama yang masih hidup."""
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.bind(("127.0.0.1", port))
     s.listen(1)
@@ -259,7 +259,7 @@ async def test_port_halaman_terpakai_juga_dikenali():
     Port halaman bentrok memberi errno 13 di Windows (WSAEACCES), bukan 10048
     seperti port WebSocket — jadi pemeriksaan errno di main.py melesat dan
     pengguna tetap mendapat traceback, padahal justru ini kasus yang paling
-    sering: dua JARVIS menyala berbarengan. Pesannya juga menyebut port yang
+    sering: dua LYRA menyala berbarengan. Pesannya juga menyebut port yang
     salah, karena selalu menyebut port WebSocket.
     """
     penghalang = _tahan(PORT + 33)
