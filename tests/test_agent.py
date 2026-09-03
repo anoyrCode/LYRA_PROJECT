@@ -11,9 +11,10 @@ class KonfigPalsu:
     port = 8765
     proyek_aktif = Path("C:/Users/ASUS/LYRA")
 
-    def __init__(self, berkas_watak=None, sumber=None):
+    def __init__(self, berkas_watak=None, sumber=None, vault=None):
         self.berkas_watak = berkas_watak
         self.sumber = sumber or Path("C:/Users/ASUS/LYRA/config/lyra.toml")
+        self.vault = vault
 
 
 def test_tidak_ada_argumen_yang_mengandung_baris_baru():
@@ -224,3 +225,53 @@ async def test_jawaban_lama_tidak_terbawa_ke_perintah_berikutnya():
         f"jawaban tertukar: dapat {hasil.detail!r}, seharusnya jawaban baru"
     )
     assert "LAMA" not in hasil.detail
+
+
+# ---------- prompt gabungan untuk vault tugas ----------
+
+def test_tanpa_vault_prompt_gabungan_tidak_dibuat(tmp_path):
+    sumber = tmp_path / "config" / "lyra.toml"
+    konfig = KonfigPalsu(sumber=sumber, vault=None)
+    Otak(konfig).susun_perintah()
+    assert not (sumber.parent / "watak_gabungan.md").exists()
+
+
+def test_vault_diset_prompt_gabungan_berisi_path_tugas(tmp_path):
+    sumber = tmp_path / "config" / "lyra.toml"
+    vault = tmp_path / "vault"
+    konfig = KonfigPalsu(sumber=sumber, vault=vault)
+    Otak(konfig).susun_perintah()
+
+    gabungan = sumber.parent / "watak_gabungan.md"
+    assert gabungan.exists()
+    isi = gabungan.read_text(encoding="utf-8")
+    assert str(vault / "Tugas" / "LYRA.md") in isi
+
+
+def test_vault_diset_folder_tugas_dibuat(tmp_path):
+    sumber = tmp_path / "config" / "lyra.toml"
+    vault = tmp_path / "vault"
+    konfig = KonfigPalsu(sumber=sumber, vault=vault)
+    Otak(konfig).susun_perintah()
+    assert (vault / "Tugas").is_dir()
+
+
+def test_vault_diset_watak_asli_ikut_tergabung(tmp_path):
+    sumber = tmp_path / "config" / "lyra.toml"
+    berkas_watak = tmp_path / "watak.md"
+    berkas_watak.write_text("Kamu LYRA, ceria.", encoding="utf-8")
+    vault = tmp_path / "vault"
+    konfig = KonfigPalsu(berkas_watak=berkas_watak, sumber=sumber, vault=vault)
+    Otak(konfig).susun_perintah()
+
+    isi = (sumber.parent / "watak_gabungan.md").read_text(encoding="utf-8")
+    assert "Kamu LYRA, ceria." in isi
+
+
+def test_vault_diset_perintah_pakai_berkas_gabungan(tmp_path):
+    sumber = tmp_path / "config" / "lyra.toml"
+    vault = tmp_path / "vault"
+    konfig = KonfigPalsu(sumber=sumber, vault=vault)
+    perintah = Otak(konfig).susun_perintah()
+    idx = perintah.index("--append-system-prompt-file")
+    assert perintah[idx + 1] == str(sumber.parent / "watak_gabungan.md")

@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lyra.config import Konfigurasi
+from lyra.tugas import path_berkas_tugas
 
 BATAS_RINGKASAN = 200
 
@@ -144,14 +145,61 @@ class Otak:
             Path(konfig.sumber).parent, port_izin or konfig.port + 1
         )
 
+    def _siapkan_prompt(self) -> Path | None:
+        """Tentukan berkas system-prompt yang dipakai untuk sesi ini.
+
+        Tanpa vault Obsidian, berkas_watak dipakai apa adanya seperti
+        sebelumnya. Dengan vault, watak.md digabung dengan instruksi
+        tentang berkas tugas jadi satu berkas baru — konten dinamis tidak
+        boleh lewat argumen baris perintah (lihat susun_perintah()).
+
+        Dipanggil dari susun_perintah(), yang berarti berkas ini dibuat
+        ulang setiap nyalakan()/mulai_baru() — termasuk saat project aktif
+        berganti di masa depan.
+        """
+        if self.konfig.vault is None:
+            return self.konfig.berkas_watak
+
+        isi_watak = (self.konfig.berkas_watak.read_text(encoding="utf-8")
+                    if self.konfig.berkas_watak else "")
+        path_tugas = path_berkas_tugas(self.konfig.proyek_aktif,
+                                       self.konfig.vault)
+        path_tugas.parent.mkdir(parents=True, exist_ok=True)
+
+        gabungan = f"""{isi_watak}
+
+## Tugas
+
+Kalau pengguna minta menambah, mengubah, menandai selesai, atau melihat
+tugas project ini, gunakan berkas berikut (buat foldernya dulu kalau
+belum ada, berkasnya sendiri boleh belum ada — berarti belum ada tugas):
+
+    {path_tugas}
+
+Formatnya checklist markdown:
+    - [ ] (tinggi, 2026-09-04) fix bug login
+    - [ ] (rendah) tulis dokumentasi
+    - [x] (sedang) desain dashboard
+    - [ ] tugas tanpa prioritas/tenggat pun boleh
+
+Prioritas: tinggi / sedang / rendah. Tenggat (opsional, YYYY-MM-DD) hanya
+ditulis kalau prioritas juga ditulis. Centang [x] kalau pengguna bilang
+tugas itu selesai. Kalau pengguna cuma tanya tanpa minta diubah, cukup baca
+dan jawab lewat suara — tidak perlu menulis apa pun.
+"""
+        berkas = Path(self.konfig.sumber).parent / "watak_gabungan.md"
+        berkas.write_text(gabungan, encoding="utf-8")
+        return berkas
+
     def susun_perintah(self) -> list[str]:
         """Susun baris perintah untuk menyalakan otak.
 
         Dipisah dari nyalakan() supaya bisa diperiksa tanpa menjalankan apa pun.
         """
+        berkas_prompt = self._siapkan_prompt()
         watak = (
-            ["--append-system-prompt-file", str(self.konfig.berkas_watak)]
-            if self.konfig.berkas_watak
+            ["--append-system-prompt-file", str(berkas_prompt)]
+            if berkas_prompt
             else []
         )
         return [
