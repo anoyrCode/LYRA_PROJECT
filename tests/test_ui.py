@@ -1,3 +1,6 @@
+from datetime import date
+
+from lyra.tugas import Tugas
 from lyra.ui import Tampilan, potong
 
 
@@ -46,3 +49,26 @@ async def test_jawaban_dan_detail_terpisah():
     await tampilan.set_detail("baris demi baris")
     assert t.terkirim[0] == {"jawaban": "Sudah."}
     assert t.terkirim[1] == {"detail": "baris demi baris"}
+
+
+async def test_tugas_dikirim_sebagai_dict_polos():
+    t = TelingaPalsu()
+    daftar = [
+        Tugas(teks="fix bug", selesai=False, prioritas="tinggi",
+              tenggat=date(2026, 9, 4), terlambat=False),
+        Tugas(teks="selesai", selesai=True, prioritas=None,
+              tenggat=None, terlambat=False),
+    ]
+    await Tampilan(t).set_tugas(daftar)
+    assert t.terkirim == [{"tugas": [
+        {"teks": "fix bug", "selesai": False, "prioritas": "tinggi",
+         "tenggat": "2026-09-04", "terlambat": False},
+        {"teks": "selesai", "selesai": True, "prioritas": None,
+         "tenggat": None, "terlambat": False},
+    ]}]
+
+
+async def test_tugas_kosong_kirim_array_kosong():
+    t = TelingaPalsu()
+    await Tampilan(t).set_tugas([])
+    assert t.terkirim == [{"tugas": []}]

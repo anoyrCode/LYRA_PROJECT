@@ -16,6 +16,7 @@ Telinga.tanya_izin() lalu langsung ke halaman — modul ini tidak terlibat.
 from __future__ import annotations
 
 from lyra import tts
+from lyra.tugas import Tugas
 
 BATAS_DENGAR = 200
 
@@ -65,6 +66,23 @@ class Tampilan:
 
     async def set_kaki(self, teks: str) -> None:
         await self.telinga.kirim({"kaki": teks})
+
+    async def set_tugas(self, daftar: list[Tugas]) -> None:
+        """Kirim daftar tugas ke halaman.
+
+        Tiap Tugas diubah jadi dict polos — terutama `tenggat` yang berupa
+        `date`, tidak bisa langsung lewat json.dumps.
+        """
+        await self.telinga.kirim({"tugas": [
+            {
+                "teks": t.teks,
+                "selesai": t.selesai,
+                "prioritas": t.prioritas,
+                "tenggat": t.tenggat.isoformat() if t.tenggat else None,
+                "terlambat": t.terlambat,
+            }
+            for t in daftar
+        ]})
 
     async def ucapkan(self, teks: str, suara: str) -> None:
         """Buat audio lalu kirim ke browser untuk dimainkan.
