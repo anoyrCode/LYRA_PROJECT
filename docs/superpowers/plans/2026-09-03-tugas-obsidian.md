@@ -22,7 +22,7 @@
 
 ---
 
-### Task 1: Parser berkas tugas (`lyra/tugas.py`)
+### Task 1: Parser berkas tugas (`lyra/tugas.py`) ✅ SELESAI
 
 **Files:**
 - Create: `lyra/tugas.py`
@@ -256,7 +256,7 @@ git commit -m "feat: parser berkas tugas coding dari vault Obsidian"
 
 ---
 
-### Task 2: Field `vault` di konfigurasi
+### Task 2: Field `vault` di konfigurasi ✅ SELESAI
 
 **Files:**
 - Modify: `lyra/config.py:10-97`
@@ -366,7 +366,11 @@ git commit -m "feat: field vault di Konfigurasi untuk vault Obsidian bersama"
 
 ---
 
-### Task 3: Pengecualian sempit di `permissions.py`
+### Task 3: Pengecualian sempit di `permissions.py` ✅ SELESAI
+> Catatan eksekusi: contoh path relatif di Step 1 diganti dari `"Tugas/LYRA.md"`
+> jadi `"../Documents/LYRA/Tugas/LYRA.md"` — yang pertama justru diizinkan
+> `_di_dalam()` (benar, itu memang path sah di dalam project), jadi tidak
+> pernah sampai menguji `_tugas_diizinkan()` sama sekali.
 
 **Files:**
 - Modify: `lyra/permissions.py:1-121`
@@ -492,7 +496,7 @@ git commit -m "feat: izinkan Claude menulis berkas tugas tanpa bertanya"
 
 ---
 
-### Task 4: Sambungkan `vault` lewat `Telinga` dan `main.py`
+### Task 4: Sambungkan `vault` lewat `Telinga` dan `main.py` ✅ SELESAI
 
 **Files:**
 - Modify: `lyra/ear.py:169-190, 251-259`
@@ -587,7 +591,7 @@ git commit -m "feat: sambungkan konfigurasi vault ke pemeriksaan izin"
 
 ---
 
-### Task 5: System prompt gabungan (`agent.py`)
+### Task 5: System prompt gabungan (`agent.py`) ✅ SELESAI
 
 **Files:**
 - Modify: `lyra/agent.py:135-190`
@@ -763,7 +767,7 @@ git commit -m "feat: ajarkan konvensi berkas tugas ke Claude lewat prompt gabung
 
 ---
 
-### Task 6: `Tampilan.set_tugas()` (`ui.py`)
+### Task 6: `Tampilan.set_tugas()` (`ui.py`) ✅ SELESAI
 
 **Files:**
 - Modify: `lyra/ui.py:1-27`
@@ -855,7 +859,7 @@ git commit -m "feat: Tampilan.set_tugas mengirim daftar tugas ke halaman"
 
 ---
 
-### Task 7: Segarkan panel tugas dari `main.py`
+### Task 7: Segarkan panel tugas dari `main.py` ✅ SELESAI
 
 **Files:**
 - Modify: `lyra/main.py:1-23, 52-90, 155-168`
@@ -1069,7 +1073,7 @@ git commit -m "feat: segarkan panel tugas setelah setiap perintah"
 
 ---
 
-### Task 8: Panel tugas di `ear_page.html`
+### Task 8: Panel tugas di `ear_page.html` ✅ SELESAI
 
 **Files:**
 - Modify: `lyra/ear_page.html`
@@ -1325,7 +1329,7 @@ git commit -m "feat: panel tugas di halaman LYRA"
 
 ---
 
-### Task 9: Dokumentasi dan aktivasi
+### Task 9: Dokumentasi dan aktivasi ✅ SELESAI (Step 6 menunggu Anda)
 
 **Files:**
 - Modify: `CLAUDE.md`
