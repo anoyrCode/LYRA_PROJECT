@@ -184,7 +184,9 @@ bukan milik fitur Tugas semata — lihat
   sengaja ditunda supaya bentuknya mengikuti kebiasaan pemakaian nyata.
 - Belum ada konfirmasi eksplisit bahwa pengenalan suara tetap akurat saat
   Chrome diminimize dalam waktu lama (bukan sekadar tab pindah).
-- Kerja masih di branch `feat/jarvis-v1`, belum di-merge ke `master`.
+- Fitur Tugas (`lyra/tugas.py`) sudah aktif di konfigurasi, tapi belum
+  pernah diverifikasi dengan suara sungguhan — cuma diuji lewat tes dan
+  Chrome headless. Coba sendiri: *"tambah tugas ... prioritas tinggi"*.
 
 ## Konteks pengguna
 
