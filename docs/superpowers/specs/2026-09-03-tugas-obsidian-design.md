@@ -39,9 +39,15 @@ waktu, lihat `konfig.proyek_aktif`).
   juga, retata letak dipikirkan saat itu — bukan sekarang, untuk fitur yang
   belum ada.
 - **Vault Obsidian pengguna sudah ada aplikasinya, belum ada vault khusus
-  LYRA.** Path yang disepakati: `C:\Users\ASUS\Documents\Obsidian`. LYRA
-  hanya perlu menulis `.md` biasa ke situ — Obsidian tidak perlu terbuka atau
+  LYRA.** Path yang disepakati: `C:\Users\ASUS\Documents\LYRA`. LYRA hanya
+  perlu menulis `.md` biasa ke situ — Obsidian tidak perlu terbuka atau
   bahkan tahu foldernya sudah dipakai, sampai pengguna membukanya sendiri.
+- **Vault ini bukan milik fitur Tugas.** Ini tempat bersama untuk semua
+  sub-project masa depan yang butuh menyimpan sesuatu di Obsidian (Kalender,
+  Project tracker, Catatan, dst) — satu setting vault, dipakai ulang, bukan
+  diduplikasi per fitur. `Tugas/` cuma subfolder pertama di dalamnya (lihat
+  4.1). Ini muncul dari tinjauan pengguna atas draf pertama spec ini, yang
+  awalnya keliru menamai setting-nya seolah milik Tugas semata.
 
 ## 3. Mengapa Obsidian, bukan berkas di dalam project
 
@@ -76,6 +82,11 @@ Path ini punya **satu fungsi sumber kebenaran**: `path_berkas_tugas(proyek,
 vault)` di `lyra/tugas.py`, dipakai ulang oleh `permissions.py` (izin) dan
 `agent.py` (system prompt) supaya ketiganya tidak pernah punya rumus
 penamaan yang berbeda-beda.
+
+`Tugas/` adalah konvensi umum, bukan istimewa: setiap sub-project masa depan
+yang menyimpan data di vault ini mendapat subfolder namanya sendiri di root
+vault yang sama (`<vault>/Kalender/`, `<vault>/Project/`, dst, kalau/waktu
+dibangun) — bukan vault terpisah per fitur.
 
 ### 4.2 Bentuk baris
 
@@ -125,7 +136,7 @@ membuat urutan bisa diprediksi tanpa logika tambahan.
 3. Claude Code menulis/mengedit <vault>/Tugas/jarvis.md
    (diizinkan tanpa tanya — lihat 5.3)
 4. Setelah otak.jalankan() selesai, main.py panggil
-   tugas.baca_tugas(proyek_aktif, vault_tugas) -> list[Tugas]
+   tugas.baca_tugas(proyek_aktif, konfig.vault) -> list[Tugas]
 5. tampilan.set_tugas(daftar) -> telinga.kirim({"tugas": [...]})
 6. ear_page.html menerima d.tugas, gambar ulang panel
 ```
@@ -155,7 +166,7 @@ Kalau pengguna minta menambah, mengubah, menandai selesai, atau melihat
 tugas project ini, gunakan berkas berikut (buat foldernya dulu kalau
 belum ada, berkasnya sendiri boleh belum ada — berarti belum ada tugas):
 
-    C:\Users\ASUS\Documents\Obsidian\Tugas\jarvis.md
+    C:\Users\ASUS\Documents\LYRA\Tugas\jarvis.md
 
 Formatnya checklist markdown:
     - [ ] (tinggi, 2026-09-04) fix bug login
@@ -177,7 +188,7 @@ tercatat di CLAUDE.md — argumen baris perintah yang mengandung baris baru
 membuat `claude.cmd` mati diam-diam di Windows. Konten dinamis **wajib**
 lewat berkas, seperti `watak.md` sendiri.
 
-Kalau `vault_tugas` tidak diset (fitur mati), `agent.py` memakai
+Kalau `vault` tidak diset (fitur Tugas mati), `agent.py` memakai
 `berkas_watak` apa adanya seperti sekarang — tidak ada berkas gabungan yang
 dibuat, tidak ada perubahan perilaku.
 
@@ -218,14 +229,15 @@ if tool in TOOL_TULIS:
     path_teks = args.get("file_path") or args.get("path") or ""
     if path_teks and _di_dalam(path_teks, proyek):
         return Keputusan.IZINKAN
-    if path_teks and _tugas_diizinkan(path_teks, vault_tugas, proyek):
+    if path_teks and _tugas_diizinkan(path_teks, vault, proyek):
         return Keputusan.IZINKAN
     return Keputusan.TANYA
 ```
 
-`periksa()` dan `Telinga.tanya_izin()` mendapat parameter baru `vault_tugas:
-Path | None`, diteruskan dari `Konfigurasi` lewat `main.py` saat membuat
-`Telinga(...)`.
+`periksa()` dan `Telinga.tanya_izin()` mendapat parameter baru `vault: Path |
+None`, diteruskan dari `Konfigurasi` lewat `main.py` saat membuat
+`Telinga(...)`. Diberi nama umum (bukan `vault_tugas`) karena setting yang
+sama akan dipakai sub-project masa depan juga — lihat §6.
 
 ### 5.4 Parser (`lyra/tugas.py`, baru)
 
@@ -275,36 +287,40 @@ TUGAS · 2/4 selesai
 
 ## 6. Perubahan konfigurasi
 
-`config/lyra.toml` — bagian baru, opsional:
+`config/lyra.toml` — bagian baru, opsional. Sengaja diberi nama umum
+`[lyra]`, bukan `[tugas]`: vault ini bukan milik fitur Tugas semata,
+melainkan tempat bersama untuk sub-project masa depan yang juga butuh
+menyimpan sesuatu di Obsidian. Satu setting ini dipakai ulang oleh
+semuanya, tidak diduplikasi per fitur (lihat §2 dan §4.1).
 
 ```toml
-[tugas]
-vault = "C:/Users/ASUS/Documents/Obsidian"
+[lyra]
+vault = "C:/Users/ASUS/Documents/LYRA"
 ```
 
 `Konfigurasi` (di `config.py`) mendapat field baru:
 
 ```python
-vault_tugas: Path | None = None
+vault: Path | None = None
 ```
 
 Dibaca di `muat()`:
 ```python
-vault_tugas=(Path(data["tugas"]["vault"])
-             if "tugas" in data and "vault" in data["tugas"] else None),
+vault=(Path(data["lyra"]["vault"])
+       if "lyra" in data and "vault" in data["lyra"] else None),
 ```
 
-Tidak ada section `[tugas]` di berkas TOML → `vault_tugas=None` → seluruh
-fitur ini mati (tidak ada perubahan izin, tidak ada berkas gabungan, tidak
-ada panel). Ini penting untuk kompatibilitas mundur — konfigurasi yang ada
+Tidak ada section `[lyra]` di berkas TOML → `vault=None` → fitur Tugas mati
+total (tidak ada perubahan izin, tidak ada berkas gabungan, tidak ada
+panel). Ini penting untuk kompatibilitas mundur — konfigurasi yang ada
 sekarang harus tetap terbaca tanpa berubah perilaku.
 
 **Perbaikan sekaligus:** `Konfigurasi._simpan()` sekarang menulis ulang
 seluruh berkas TOML dari field dataclass, tapi TIDAK menyertakan field baru
-apa pun yang belum ada di template f-string-nya. Kalau `vault_tugas` tidak
+apa pun yang belum ada di template f-string-nya. Kalau `vault` tidak
 ditambahkan ke `_simpan()`, setting itu **hilang** begitu
 `set_proyek_aktif()` dipanggil (dipakai saat pindah project). `_simpan()`
-diperbaiki untuk ikut menulis section `[tugas]` kalau `vault_tugas` terisi.
+diperbaiki untuk ikut menulis section `[lyra]` kalau `vault` terisi.
 
 ## 7. Penanganan kalau tidak sesuai harapan
 
@@ -315,7 +331,7 @@ diperbaiki untuk ikut menulis section `[tugas]` kalau `vault_tugas` terisi.
 | Baris tidak diawali checkbox | Diabaikan, bukan tugas |
 | Bagian `(...)` tidak cocok pola | Baris tetap jadi tugas, tanpa prioritas/tenggat |
 | Tenggat bukan tanggal ISO valid | Dianggap tidak ada tenggat |
-| `vault_tugas` tidak diset | Fitur mati total, tidak ada perubahan perilaku dari sekarang |
+| `vault` tidak diset | Fitur Tugas mati total, tidak ada perubahan perilaku dari sekarang |
 | Dua project nama foldernya sama | Berbagi satu berkas tugas (diterima, lihat 8) |
 
 ## 8. Di luar cakupan (sengaja, untuk v1 ini)
@@ -342,13 +358,12 @@ diperbaiki untuk ikut menulis section `[tugas]` kalau `vault_tugas` terisi.
 - `tests/test_permissions.py` (tambahan): path persis cocok → izinkan;
   berkas tugas project LAIN di vault sama → tanya; berkas lain di vault
   (bukan folder Tugas) → tanya; `vault=None` → tanya; path relatif → tanya.
-- `tests/test_config.py` (tambahan): TOML tanpa `[tugas]` → `vault_tugas`
-  `None`; dengan `[tugas]` → terbaca benar; `_simpan()` mempertahankan
-  `vault_tugas` setelah `set_proyek_aktif()` dipanggil (regresi untuk bug
-  di §6).
+- `tests/test_config.py` (tambahan): TOML tanpa `[lyra]` → `vault` `None`;
+  dengan `[lyra]` → terbaca benar; `_simpan()` mempertahankan `vault`
+  setelah `set_proyek_aktif()` dipanggil (regresi untuk bug di §6).
 - `tests/test_agent.py` (tambahan): berkas gabungan berisi path tugas yang
-  benar saat `vault_tugas` diset; tidak ada berkas gabungan / perilaku
-  tidak berubah saat `vault_tugas` `None`.
+  benar saat `vault` diset; tidak ada berkas gabungan / perilaku tidak
+  berubah saat `vault` `None`.
 - Panel di `ear_page.html`: diverifikasi manual lewat Chrome headless
   (pola yang sama dipakai untuk fitur tampilan sebelumnya) — bukan bagian
   pytest, dicatat di CLAUDE.md kenapa.
