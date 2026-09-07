@@ -10,6 +10,26 @@
 
 **Spec:** `docs/superpowers/specs/2026-09-07-dashboard-lyra-design.md`
 
+## Status: SELESAI 2026-09-07 (branch `feat/dashboard`)
+
+Keempat belas task dikerjakan, 227 tes lulus. Empat hal berbeda dari rencana,
+semuanya karena pengukuran atau pengujian membuktikan asumsinya salah:
+
+1. **Baris GPU diganti disk** (Task 4). Ditaksir 0,5 detik, terukur 2,8 detik.
+   Irama pembacaan kedua yang direncanakan jadi tidak diperlukan.
+2. **Panel Status Sistem dapat ikon, blok status, dan sparkline** (Task 6).
+   Tidak ada di rencana; ditambahkan setelah membandingkan hasilnya dengan
+   mockup.
+3. **Penanda `[CATAT]` dipisahkan di `agent.py`, bukan `main.py`** (Task 12).
+   `ambil_ringkasan()` memakai baris terakhir, jadi penanda yang belum dibuang
+   akan dibacakan lewat speaker.
+4. **`konteks_vault()` ditambahkan** (Task 14). Claude ternyata tidak bisa
+   membaca berkas di luar folder proyek sama sekali — isi vault disisipkan ke
+   perintah alih-alih dibaca, supaya aksesnya tidak perlu dilebarkan.
+
+Yang tidak berubah: `TOOL_DIPAKAI` tetap `["Read", "Glob", "Grep"]`, dan kedua
+tes penjaganya lulus tanpa disunting.
+
 ## Global Constraints
 
 Berlaku untuk SEMUA task di bawah:
