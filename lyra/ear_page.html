@@ -22,20 +22,31 @@
 
 <style>
   :root {
-    /* Palet APEX. */
-    --hitam:    #04080f;
-    --cyan:     #00e5ff;
+    /* Palet APEX, digeser mengikuti refrensi_desain/refrensi2.png.
+       Nilainya diukur piksel demi piksel dari berkas PNG-nya, bukan ditaksir
+       dengan mata — lihat spec 2026-09-07 bagian 3.1. Kalau salah satu diubah
+       di sini, ubah juga di sana supaya keduanya tidak berbeda diam-diam. */
+    --hitam:    #00040a;
+    --cyan:     #00f0ff;
     --bola:     #c8f7ff;
-    --emas:     #f5a623;
-    --emas-tua: #ffb733;
-    --emas-muda:#ffe6ad;
+    --emas:     #ffe25c;
+    --emas-tua: #ffd24a;
+    --emas-muda:#fff3c4;
     --merah:    #ff5f56;
 
+    /* Warna status: notifikasi, chip kategori, lampu keadaan. */
+    --hijau:  #00d08e;
+    --kuning: #fbdb34;
+    --biru:   #03b4f0;
+    --ungu:   #5d77d5;
+
+    --kartu:  #00060b;
+    --tepi:   #0b1c25;
     --kaca:   rgba(10, 20, 30, .55);
-    --garis:  rgba(0, 229, 255, .18);
-    --tulang: #dceef5;
-    --redup:  #6f8b98;
-    --samar:  #3d5560;
+    --garis:  rgba(0, 240, 255, .18);
+    --tulang: #ffffff;
+    --redup:  #8b97a0;
+    --samar:  #5e8c9d;
 
     --mono:  "Cascadia Mono", Consolas, ui-monospace, monospace;
     --serif: "Sitka Heading", "Sitka Text", Georgia, serif;
@@ -554,8 +565,8 @@
       <svg class="cincin" viewBox="0 0 280 280" aria-hidden="true">
         <defs>
           <radialGradient id="kabut">
-            <stop offset="55%" stop-color="#00e5ff" stop-opacity="0"/>
-            <stop offset="100%" stop-color="#00e5ff" stop-opacity=".13"/>
+            <stop offset="55%" stop-color="var(--cyan)" stop-opacity="0"/>
+            <stop offset="100%" stop-color="var(--cyan)" stop-opacity=".13"/>
           </radialGradient>
         </defs>
 
@@ -563,39 +574,39 @@
         <circle cx="140" cy="140" r="132" fill="url(#kabut)"/>
 
         <!-- gelombang suara yang merambat keluar -->
-        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="#00e5ff" stroke-width="1"/>
-        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="#00e5ff" stroke-width="1"/>
-        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="#00e5ff" stroke-width="1"/>
-        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="#00e5ff" stroke-width="1"/>
+        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="var(--cyan)" stroke-width="1"/>
+        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="var(--cyan)" stroke-width="1"/>
+        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="var(--cyan)" stroke-width="1"/>
+        <circle class="gelombang" cx="140" cy="140" r="118" fill="none" stroke="var(--cyan)" stroke-width="1"/>
 
         <!-- cincin emas: tiga lapis, kecepatan berbeda -->
         <g class="putar-pelan napas">
-          <circle cx="140" cy="140" r="126" fill="none" stroke="#f5a623"
+          <circle cx="140" cy="140" r="126" fill="none" stroke="var(--emas)"
                   stroke-width="1" stroke-opacity=".55"
                   stroke-dasharray="2 10"/>
         </g>
         <g class="putar-sedang napas">
-          <circle cx="140" cy="140" r="112" fill="none" stroke="#ffb733"
+          <circle cx="140" cy="140" r="112" fill="none" stroke="var(--emas-tua)"
                   stroke-width="1.4" stroke-opacity=".75"
                   stroke-dasharray="54 14 8 14"/>
         </g>
         <g class="putar-cepat">
-          <circle cx="140" cy="140" r="99" fill="none" stroke="#ffe6ad"
+          <circle cx="140" cy="140" r="99" fill="none" stroke="var(--emas-muda)"
                   stroke-width=".9" stroke-opacity=".45"
                   stroke-dasharray="1 7"/>
         </g>
 
         <!-- simpul yang mengorbit -->
         <g class="orbit-kanan">
-          <circle cx="140" cy="28"  r="2.6" fill="#ffe6ad"/>
-          <circle cx="252" cy="140" r="1.8" fill="#f5a623" fill-opacity=".8"/>
+          <circle cx="140" cy="28"  r="2.6" fill="var(--emas-muda)"/>
+          <circle cx="252" cy="140" r="1.8" fill="var(--emas)" fill-opacity=".8"/>
         </g>
         <g class="orbit-kiri">
-          <circle cx="140" cy="41" r="1.6" fill="#00e5ff" fill-opacity=".9"/>
+          <circle cx="140" cy="41" r="1.6" fill="var(--cyan)" fill-opacity=".9"/>
         </g>
 
         <!-- bingkai dalam -->
-        <circle cx="140" cy="140" r="86" fill="none" stroke="#f5a623"
+        <circle cx="140" cy="140" r="86" fill="none" stroke="var(--emas)"
                 stroke-width=".8" stroke-opacity=".28"/>
       </svg>
 
