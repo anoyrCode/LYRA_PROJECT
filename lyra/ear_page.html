@@ -671,14 +671,25 @@
      raster ke repo. */
   /* Digeser keluar tepi kanan supaya tidak menabrak nilai di baris AI —
      nilainya rata kanan dan yang terpanjang ("Aktif · 12 menit") mencapai
-     hampir setengah lebar kartu. */
+     hampir setengah lebar kartu.
+
+     Tingginya dipatok, bukan dibiarkan mengikuti isi: ini <canvas>, dan
+     canvas tanpa tinggi eksplisit memakai tinggi intrinsiknya (150px) alih-
+     alih kotak yang kita mau — pelajaran yang sama dengan #inti. */
   .ai-kepala {
-    position: absolute; right: -34px; bottom: -18px; width: 150px;
-    opacity: .3; pointer-events: none; z-index: 0;
+    position: absolute; right: -46px; bottom: -22px;
+    width: 190px; height: 230px;
+    opacity: 0; transition: opacity 1.2s ease;
+    pointer-events: none; z-index: 0;
   }
-  /* Latar sewarna kartu supaya nilainya tetap terbaca kalau tetap bersinggungan
-     dengan ilustrasi di belakangnya. */
-  .ai-baris > b { background: var(--kartu); }
+  .ai-kepala.nyala { opacity: .5; }
+  /* Bayangan, bukan latar buram. Kotak buram di belakang tiap nilai memotong
+     kepala di belakangnya jadi potongan-potongan; bayangan membuat teksnya
+     tetap terbaca tanpa melubangi gambarnya. */
+  .ai-baris > b {
+    text-shadow: 0 0 6px var(--kartu), 0 0 3px var(--kartu),
+                 0 0 12px var(--kartu);
+  }
   .ai-nyala { color: var(--hijau); letter-spacing: .16em; font-size: 9px; }
 
   /* ---------- LYRA brief ---------- */
@@ -1092,22 +1103,7 @@
       <div class="ai-baris"><span>Suara</span><b id="aiSuara">—</b></div>
       <div class="ai-baris"><span>Latensi</span><b id="aiLatensi">—</b></div>
 
-      <svg class="ai-kepala" viewBox="0 0 120 120" fill="none"
-           aria-hidden="true">
-        <path d="M80 26c-14-9-32-3-39 12-4 9-2 17-8 24-3 4 1 7 4 8 1 6 0 10 3 14
-                 4 5 12 4 18 3l1 14"
-              stroke="var(--cyan)" stroke-width="1.1" stroke-opacity=".7"/>
-        <path d="M62 34c-8 2-13 9-13 17 0 9 6 14 6 22"
-              stroke="var(--cyan)" stroke-width=".8" stroke-opacity=".35"/>
-        <path d="M74 44c-6 1-9 6-8 12 1 5 6 7 6 12"
-              stroke="var(--cyan)" stroke-width=".8" stroke-opacity=".25"/>
-        <circle cx="80" cy="26" r="2" fill="var(--cyan)"/>
-        <circle cx="41" cy="38" r="1.5" fill="var(--cyan)" fill-opacity=".75"/>
-        <circle cx="37" cy="70" r="1.5" fill="var(--cyan)" fill-opacity=".75"/>
-        <circle cx="62" cy="34" r="1.5" fill="var(--cyan)" fill-opacity=".6"/>
-        <circle cx="74" cy="44" r="1.2" fill="var(--cyan)" fill-opacity=".5"/>
-        <circle cx="59" cy="93" r="2" fill="var(--cyan)"/>
-      </svg>
+      <canvas class="ai-kepala" id="kepala" aria-hidden="true"></canvas>
     </div>
     <div class="kartu-panel" id="panelAgenda" hidden>
       <div class="kartu-judul">
@@ -2235,6 +2231,135 @@
     }
   }
 
+  /* ---------- 4. kepala AI di panel AI Status ---------- */
+  /* Model kepala sungguhan (pemindaian 3D Lee Perry-Smith, CC-BY 3.0 —
+     lihat vendor/kepala.LISENSI.txt), bukan gambar tangan. Geometrinya sudah
+     disarikan jadi titik dan segitiga oleh tools/sarikan_kepala.py, jadi
+     halaman ini TIDAK memuat GLTFLoader: yang dibutuhkan cuma koordinat, dan
+     loader-nya sendiri lebih besar daripada datanya.
+
+     Lapisan hiasan seperti dua di atasnya — kalau apa pun di sini gagal,
+     canvasnya dibuang dan panel AI Status tetap terbaca seperti biasa. */
+  (async () => {
+    const kanvas = document.getElementById('kepala');
+    if (!kanvas) return;
+
+    const buang = () => kanvas.remove();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return buang();
+
+    try {
+      const THREE = await import('/vendor/three.module.min.js');
+      const data = await (await fetch('/vendor/kepala.bin')).arrayBuffer();
+      const dv = new DataView(data);
+
+      // Penanda format diperiksa lebih dulu. Alamat yang tidak terdaftar di
+      // ear.py dijawab dengan HALAMAN, bukan 404 — tanpa pemeriksaan ini,
+      // HTML akan terbaca sebagai koordinat dan menghasilkan kepala kacau
+      // alih-alih kegagalan yang jelas.
+      const penanda = String.fromCharCode(dv.getUint8(0), dv.getUint8(1),
+                                          dv.getUint8(2), dv.getUint8(3));
+      if (penanda !== 'KPL1') throw new Error('kepala.bin tidak dikenali');
+
+      const nSimpul = dv.getUint32(4, true);
+      const nSegitiga = dv.getUint32(8, true);
+      const SKALA = 32000;
+
+      let o = 12;
+      const posisi = new Float32Array(nSimpul * 3);
+      for (let i = 0; i < posisi.length; i++, o += 2) {
+        posisi[i] = dv.getInt16(o, true) / SKALA;
+      }
+      const indeks = new Uint16Array(nSegitiga * 3);
+      for (let i = 0; i < indeks.length; i++, o += 2) {
+        indeks[i] = dv.getUint16(o, true);
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(posisi, 3));
+
+      const geoJaring = new THREE.BufferGeometry();
+      geoJaring.setAttribute('position', new THREE.BufferAttribute(posisi, 3));
+      geoJaring.setIndex(new THREE.BufferAttribute(indeks, 1));
+
+      const gaya = getComputedStyle(document.documentElement);
+      const cyan = new THREE.Color(gaya.getPropertyValue('--cyan').trim());
+
+      const titik = new THREE.Points(geo, new THREE.PointsMaterial({
+        color: cyan, size: .012, transparent: true, opacity: .95,
+        depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      const jaring = new THREE.LineSegments(
+        new THREE.WireframeGeometry(geoJaring),
+        new THREE.LineBasicMaterial({
+          color: cyan, transparent: true, opacity: .18,
+          depthWrite: false, blending: THREE.AdditiveBlending,
+        }));
+
+      const kepala = new THREE.Group();
+      kepala.add(titik, jaring);
+      const adegan = new THREE.Scene();
+      adegan.add(kepala);
+
+      const kamera = new THREE.PerspectiveCamera(30, 1, .1, 10);
+      kamera.position.set(0, 0, 3.6);
+
+      const mesin = new THREE.WebGLRenderer({
+        canvas: kanvas, alpha: true, antialias: false,
+      });
+      mesin.setClearColor(0x000000, 0);
+      // Piksel ganda tidak dinyalakan dengan sengaja: kotaknya kecil dan ini
+      // hiasan, sementara mesin sasarannya memakai grafis terintegrasi.
+      mesin.setPixelRatio(1);
+
+      function ukur() {
+        const l = kanvas.clientWidth, t = kanvas.clientHeight;
+        if (l < 1 || t < 1) return;
+        mesin.setSize(l, t, false);
+        kamera.aspect = l / t;
+        kamera.updateProjectionMatrix();
+      }
+      new ResizeObserver(ukur).observe(kanvas);
+      ukur();
+
+      // Mulai dari profil menghadap kiri, seperti di mockup.
+      let sudut = -Math.PI / 2;
+      let lewati = 0;
+
+      window.__kepalaGambar = (kini) => {
+        // Digambar setiap frame KEDUA. Kepala ini berputar pelan; 30 fps
+        // tidak bisa dibedakan dari 60 fps di sini.
+        //
+        // Ini BUKAN perbaikan atas masalah laju yang terukur — diukur di
+        // software rendering dengan pemuatan halaman terpisah, ongkos
+        // lapisan ini ada di dalam derau (±2 fps). Alasannya menghemat
+        // separuh kerja GPU di laptop yang hidup dari baterai, dan itu
+        // gratis karena tidak ada yang bisa melihat bedanya.
+        if ((lewati = 1 - lewati)) return;
+
+        // Berputar lebih cepat sedikit saat LYRA bicara — tanda hidup yang
+        // memakai keadaan yang memang sudah dilacak halaman.
+        const laju = (window.J && window.J.bersuara) ? .0009 : .00025;
+        sudut += laju * 32;                    // dua kali, karena separuh frame
+        kepala.rotation.y = sudut;
+        kepala.position.y = Math.sin(kini / 2200) * .02;   // napas halus
+        mesin.render(adegan, kamera);
+      };
+
+      window.__kepalaMati = () => {
+        window.__kepalaGambar = null;
+        mesin.dispose();
+        geo.dispose();
+        geoJaring.dispose();
+        buang();
+      };
+
+      kanvas.classList.add('nyala');
+    } catch (e) {
+      console.warn('LYRA: kepala AI tidak dinyalakan —', e);
+      buang();
+    }
+  })();
+
   /* ---------- satu detak untuk semua lapisan ---------- */
   /* Satu requestAnimationFrame menggerakkan latar dan inti sekaligus. Dua
      loop terpisah berarti dua kali biaya penjadwalan tanpa manfaat.
@@ -2250,7 +2375,8 @@
   function detak(kini) {
     // Kalau kedua lapisan sudah tidak ada, tidak ada lagi yang perlu digambar
     // — hentikan loop-nya, jangan biarkan berputar kosong selamanya.
-    if (!window.__latarGambar && !window.__intiGambar) return;
+    if (!window.__latarGambar && !window.__intiGambar &&
+        !window.__kepalaGambar) return;
 
     requestAnimationFrame(detak);
 
@@ -2258,8 +2384,9 @@
     // "lambat" — Chrome memang menahan rAF di tab yang tidak terlihat.
     if (document.hidden) { mulaiUkur = kini; bingkai = 0; return; }
 
-    if (window.__latarGambar) window.__latarGambar(kini);
-    if (window.__intiGambar)  window.__intiGambar(kini);
+    if (window.__latarGambar)  window.__latarGambar(kini);
+    if (window.__intiGambar)   window.__intiGambar(kini);
+    if (window.__kepalaGambar) window.__kepalaGambar(kini);
 
     if (sudahNilai) return;
     bingkai++;
@@ -2270,8 +2397,9 @@
     if (fps < 24) {
       sudahNilai = true;
       console.warn(`LYRA: ${fps.toFixed(1)} fps — hiasan dimatikan.`);
-      if (window.__latarMati) window.__latarMati();
-      if (window.__intiMati)  window.__intiMati();
+      if (window.__latarMati)  window.__latarMati();
+      if (window.__intiMati)   window.__intiMati();
+      if (window.__kepalaMati) window.__kepalaMati();
       document.documentElement.classList.add('hemat');
       return;
     }

@@ -40,6 +40,11 @@ BERKAS_PENDAMPING = {
                                     "text/javascript; charset=utf-8"),
     "/vendor/three.core.min.js":   (_VENDOR / "three.core.min.js",
                                     "text/javascript; charset=utf-8"),
+    # Geometri kepala untuk panel AI Status, sudah disarikan dari model .glb
+    # jadi hanya titik dan segitiga (lihat tools/sarikan_kepala.py). Bentuknya
+    # biner mentah, bukan glTF — halaman menyusunnya sendiri tanpa loader.
+    "/vendor/kepala.bin":          (_VENDOR / "kepala.bin",
+                                    "application/octet-stream"),
 }
 
 # Berapa lama menunggu pengguna mengklik sebelum dianggap menolak. Diam

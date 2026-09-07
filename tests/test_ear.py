@@ -230,6 +230,25 @@ async def test_berkas_three_js_dilayani():
         await t.tutup()
 
 
+async def test_geometri_kepala_dilayani_utuh():
+    """Panel AI Status menyusun kepala 3D dari berkas ini. Kalau alamatnya
+    tidak terdaftar, `_Handler` mengembalikan HALAMAN alih-alih 404 — dan
+    halaman itu terbaca sebagai geometri rusak, bukan sebagai kesalahan yang
+    jelas."""
+    t = Telinga(port=PORT + 26, bahasa="id-ID")
+    await t.mulai()
+    try:
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{PORT + 27}/vendor/kepala.bin", timeout=5
+        ) as r:
+            assert r.status == 200
+            isi = r.read()
+        assert isi[:4] == b"KPL1", "penanda format harus utuh"
+        assert len(isi) > 10_000
+    finally:
+        await t.tutup()
+
+
 async def test_path_tak_dikenal_tetap_mengembalikan_halaman():
     """Perilaku lama dipertahankan: apa pun selain berkas vendor tetap halaman,
     supaya /favicon.ico dan alamat salah ketik tidak jadi 404 yang mengagetkan."""

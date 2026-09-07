@@ -67,7 +67,7 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/hook_izin.py` | Hook `PreToolUse` yang dipanggil Claude Code, bertanya ke LYRA lewat HTTP |
 | `lyra/ear.py` | Server WebSocket + HTTP, termasuk endpoint `/izin` untuk approval |
 | `lyra/ear_page.html` | Seluruh antarmuka — mikrofon, dialog izin, percakapan, suara |
-| `lyra/vendor/` | three.js (versi dikunci) untuk inti partikel — dilayani lokal |
+| `lyra/vendor/` | three.js (versi dikunci) + `kepala.bin` — dilayani lokal, daftar putih di `ear.py` |
 | `lyra/tts.py` | edge-tts → data URI, diputar browser (PowerShell terbukti tidak andal) |
 | `lyra/ui.py` | Jembatan tipis: memanggil `telinga.kirim()` dengan JSON |
 | `lyra/tugas.py` | Parser tugas coding — baca/urai checklist markdown dari vault Obsidian |
@@ -76,6 +76,7 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/sistem.py` | Metrik CPU/RAM/disk/baterai untuk panel Status Sistem (`psutil`) |
 | `lyra/kejadian.py` | Catatan kejadian sesi — sumber panel Aktivitas dan Notifikasi |
 | `tools/periksa_halaman.py` | Alat dev: kemudikan Chrome headless, evaluasi JS, ambil gambar |
+| `tools/sarikan_kepala.py` | Alat dev: sarikan geometri kepala dari .glb jadi `kepala.bin` |
 | `refrensi_desain/refrensi2.png` | Mockup acuan tampilan. Warna dan proporsi diukur dari sini |
 | `config/lyra.toml` | Model, suara, hotkey, proyek aktif |
 | `config/watak.md` | Kepribadian LYRA — teks biasa, boleh diedit bebas |
@@ -253,6 +254,24 @@ bukan ditaksir mata.** Nilainya tercatat di spec bagian 3.1 dan 3.2. Kalau
 salah satu diubah di `ear_page.html`, ubah juga di spec supaya keduanya tidak
 berbeda diam-diam. PNG bisa dibaca dengan `zlib` saja — tidak perlu menambah
 Pillow untuk analisis sekali pakai.
+
+**Kepala 3D di panel AI Status memakai model berlisensi, dan lisensinya
+mensyaratkan penyebutan.** Geometrinya dari pemindaian 3D Lee Perry-Smith
+(CC-BY 3.0), diambil dari repositori contoh three.js. Berkas lisensinya ada di
+`lyra/vendor/kepala.LISENSI.txt` dan **harus ikut kalau berkasnya dipindahkan
+atau diganti**.
+
+GLTFLoader sengaja TIDAK dipakai: halaman cuma butuh koordinat titik dan
+segitiga, sementara loader-nya sendiri (~150 KB) lebih besar daripada datanya
+dan menuntut import map. `tools/sarikan_kepala.py` menyarikan model 395 KB itu
+sekali jadi `kepala.bin` 67 KB, dan halaman menyusun BufferGeometry langsung
+dari sana. Jalankan ulang alat itu hanya kalau modelnya diganti.
+
+Kepala ini lapisan hiasan keempat, setara latar plasma dan inti partikel: ia
+mendaftarkan `window.__kepalaGambar`/`__kepalaMati`, ikut satu detak bersama,
+dan ikut dijatuhkan penjaga fps. Ongkosnya diukur di software rendering dengan
+pemuatan halaman terpisah dan berada di dalam derau (±2 fps) — pengukuran
+berurutan dalam satu halaman sempat menunjukkan 18 fps, dan itu artefak.
 
 ## Yang belum selesai
 
