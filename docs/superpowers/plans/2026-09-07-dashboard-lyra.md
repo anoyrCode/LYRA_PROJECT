@@ -32,7 +32,7 @@ Berlaku untuk SEMUA task di bawah:
 |---|---|---|
 | `tools/periksa_halaman.py` | Alat dev: jalankan Chrome headless, evaluasi JS, ambil tangkapan layar | 1 |
 | `lyra/ear_page.html` | Palet, grid tiga kolom, semua panel | 2, 3, 6, 8, 10, 13, 14 |
-| `lyra/sistem.py` | Baca CPU/RAM/GPU/baterai | 4 |
+| `lyra/sistem.py` | Baca CPU/RAM/disk/baterai | 4 |
 | `tests/test_sistem.py` | Tes `sistem.py` | 4 |
 | `lyra/kejadian.py` | Simpan kejadian sesi, tapis jadi aktivitas & notifikasi | 7 |
 | `tests/test_kejadian.py` | Tes `kejadian.py` | 7 |
@@ -449,207 +449,42 @@ git commit -m "feat: rangka dashboard tiga kolom"
 
 ## Task 4: `lyra/sistem.py` — baca metrik mesin
 
+> **REVISI 2026-09-07 saat implementasi.** Rancangan awal memakai GPU lewat
+> performance counter Windows dengan perkiraan ~0,5 detik sekali baca. Diukur:
+> **2,8 detik** (482 engine), 1,6 detik kalau disaring ke engine 3D saja.
+> Biayanya milik `Get-Counter` mengenumerasi instance, bukan biaya menyalakan
+> PowerShell (0,24 detik), jadi tidak bisa ditawar. Baris GPU **diganti DISK**
+> atas persetujuan pengguna. Akibatnya seluruh metrik jadi murah (0,5 ms), dan
+> irama pembacaan kedua yang direncanakan untuk GPU **tidak jadi ada**.
+
 **Files:**
 - Create: `lyra/sistem.py`
 - Create: `tests/test_sistem.py`
-- Modify: `requirements.txt` (kalau ada; kalau tidak, catat di README/CLAUDE.md bahwa `psutil` dibutuhkan)
+- Modify: `requirements.txt` — tambah `psutil==7.2.2`
 
 **Interfaces:**
 - Consumes: tidak ada
 - Produces:
-  - `@dataclass Metrik(cpu: float | None, ram_persen: float | None, ram_pakai_gb: float | None, ram_total_gb: float | None, gpu: float | None, baterai: int | None)`
-  - `def urai_gpu(keluaran: str) -> float | None`
-  - `def persen(nilai: float | None) -> str`
-  - `def baca_metrik(gpu: float | None = None) -> Metrik`
-  - `def baca_gpu() -> float | None`
+  - `@dataclass Metrik(cpu, ram_persen, ram_pakai_gb, ram_total_gb, disk_persen, disk_pakai_gb, disk_total_gb, baterai)` — semuanya `float | None`, `baterai` `int | None`
+  - `def persen(nilai: float | None) -> str` — "32%" atau "—"
+  - `def giga(nilai: float | None) -> str` — "7.3 GB" atau "—"
+  - `def baca_metrik() -> Metrik` — tanpa parameter; seluruhnya murah
 
-- [ ] **Step 1: Pasang psutil**
+Empat baris panel: **CPU, RAM, DISK, BATERAI.**
 
-Run: `.\.venv\Scripts\python.exe -m pip install psutil`
-Expected: `Successfully installed psutil-...`
+- [x] **Step 1: Pasang psutil dan catat di requirements.txt**
+- [x] **Step 2: Tulis tes yang gagal**
+- [x] **Step 3: Jalankan tes, pastikan gagal** — `ImportError: cannot import name 'sistem'`
+- [x] **Step 4: Tulis modulnya**
+- [x] **Step 5: Jalankan tes, pastikan lulus** — 5 passed
+- [x] **Step 6: Ukur pembacaan sungguhan** — CPU 9%, RAM 88% (6,4/7,3 GB), DISK 60% (287,7/475,4 GB), BATERAI 100%, waktu **0,5 ms**
+- [x] **Step 7: Commit**
 
-- [ ] **Step 2: Tulis tes yang gagal**
-
-```python
-# tests/test_sistem.py
-"""Tes pembacaan metrik mesin.
-
-Semua fungsi yang diuji di sini murni — pembacaan psutil dan PowerShell
-dipisah ke ujung supaya tesnya tidak bergantung pada keadaan mesin yang
-menjalankannya.
-"""
-from lyra import sistem
-
-
-def test_persen_membulatkan_ke_bilangan_bulat():
-    assert sistem.persen(32.4) == "32%"
-    assert sistem.persen(61.7) == "62%"
-
-
-def test_persen_menampilkan_garis_saat_tidak_diketahui():
-    """Nol adalah angka; garis adalah ketidaktahuan. Membedakannya penting
-    karena seluruh dashboard ini tentang tidak menampilkan angka palsu."""
-    assert sistem.persen(None) == "—"
-    assert sistem.persen(0) == "0%"
-
-
-def test_urai_gpu_menjumlahkan_semua_engine():
-    keluaran = "12.5\n0.0\n3.25\n"
-    assert sistem.urai_gpu(keluaran) == 15.75
-
-
-def test_urai_gpu_membatasi_di_seratus():
-    """Penjumlahan lintas engine bisa melewati 100% karena satu pekerjaan
-    tercatat di beberapa engine sekaligus."""
-    assert sistem.urai_gpu("80\n50\n") == 100.0
-
-
-def test_urai_gpu_kosong_berarti_tidak_diketahui():
-    assert sistem.urai_gpu("") is None
-    assert sistem.urai_gpu("   \n\n") is None
-
-
-def test_urai_gpu_mengabaikan_baris_bukan_angka():
-    """Get-Counter kadang menyisipkan baris judul atau peringatan."""
-    assert sistem.urai_gpu("Utilization\n12.5\n") == 12.5
-
-
-def test_metrik_menerima_gpu_dari_luar():
-    """GPU dibaca di irama berbeda (10 detik) dari metrik lain (2 detik),
-    jadi nilainya disuntikkan, bukan dibaca ulang di sini."""
-    m = sistem.baca_metrik(gpu=42.0)
-    assert m.gpu == 42.0
-    assert m.cpu is not None
-    assert m.ram_total_gb > 0
-```
-
-- [ ] **Step 3: Jalankan tes, pastikan gagal**
-
-Run: `.\.venv\Scripts\python.exe -m pytest tests/test_sistem.py -v`
-Expected: FAIL — `ModuleNotFoundError: No module named 'lyra.sistem'`
-
-- [ ] **Step 4: Tulis modulnya**
-
-```python
-# lyra/sistem.py
-"""Membaca metrik mesin untuk panel Status Sistem.
-
-Baris TEMP di mockup tidak dibuat: mesin sasaran tidak punya sensor suhu yang
-terbaca (`MSAcpi_ThermalZoneTemperature` tidak tersedia), dan satu-satunya
-jalan adalah memasang LibreHardwareMonitor sebagai aplikasi terpisah yang
-harus ikut menyala. Slot keempat diisi baterai — terbaca, berubah sepanjang
-hari, dan psutil menyediakannya tanpa proses tambahan.
-"""
-from __future__ import annotations
-
-import subprocess
-from dataclasses import dataclass
-
-import psutil
-
-# Sekali baca menjumlahkan ratusan engine dan butuh spawn PowerShell ~0,5
-# detik. Kalau ikut irama metrik lain, ia sendiri yang membebani CPU yang
-# sedang diukurnya — karena itu dibaca terpisah, jauh lebih jarang.
-_PERINTAH_GPU = (
-    "(Get-Counter '\\GPU Engine(*)\\Utilization Percentage'"
-    " -ErrorAction Stop).CounterSamples"
-    " | ForEach-Object { $_.CookedValue }"
-)
-
-
-@dataclass
-class Metrik:
-    cpu: float | None
-    ram_persen: float | None
-    ram_pakai_gb: float | None
-    ram_total_gb: float | None
-    gpu: float | None
-    baterai: int | None
-
-
-def persen(nilai: float | None) -> str:
-    """Angka jadi teks. None jadi garis, BUKAN nol — nol adalah pengukuran,
-    garis adalah ketidaktahuan."""
-    if nilai is None:
-        return "—"
-    return f"{round(nilai)}%"
-
-
-def urai_gpu(keluaran: str) -> float | None:
-    """Jumlahkan pemakaian semua engine GPU dari keluaran Get-Counter.
-
-    Satu pekerjaan bisa tercatat di beberapa engine sekaligus, jadi jumlahnya
-    dibatasi 100.
-    """
-    total = 0.0
-    ada = False
-    for baris in keluaran.splitlines():
-        baris = baris.strip()
-        if not baris:
-            continue
-        try:
-            total += float(baris)
-            ada = True
-        except ValueError:
-            continue          # baris judul atau peringatan
-    if not ada:
-        return None
-    return min(total, 100.0)
-
-
-def baca_gpu() -> float | None:
-    """Baca pemakaian GPU lewat performance counter Windows.
-
-    Tidak ada NVIDIA di mesin sasaran (kartunya AMD terintegrasi), jadi
-    nvidia-smi bukan pilihan. Counter Windows bekerja untuk GPU apa pun.
-    Kegagalan mengembalikan None, dan panel menampilkan garis.
-    """
-    try:
-        hasil = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive",
-             "-Command", _PERINTAH_GPU],
-            capture_output=True, text=True, timeout=8,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if hasil.returncode != 0:
-        return None
-    return urai_gpu(hasil.stdout)
-
-
-def baca_metrik(gpu: float | None = None) -> Metrik:
-    """Baca metrik murah. GPU disuntikkan dari luar karena iramanya berbeda."""
-    ram = psutil.virtual_memory()
-    baterai = psutil.sensors_battery()
-    return Metrik(
-        cpu=psutil.cpu_percent(),
-        ram_persen=ram.percent,
-        ram_pakai_gb=round((ram.total - ram.available) / 1024 ** 3, 1),
-        ram_total_gb=round(ram.total / 1024 ** 3, 1),
-        gpu=gpu,
-        baterai=round(baterai.percent) if baterai else None,
-    )
-```
-
-- [ ] **Step 5: Jalankan tes, pastikan lulus**
-
-Run: `.\.venv\Scripts\python.exe -m pytest tests/test_sistem.py -v`
-Expected: 7 passed
-
-- [ ] **Step 6: Buktikan pembacaan sungguhannya masuk akal**
-
-Run:
-```powershell
-.\.venv\Scripts\python.exe -c "from lyra import sistem; print(sistem.baca_metrik(sistem.baca_gpu()))"
-```
-Expected: nilai CPU/RAM/baterai yang wajar dan GPU bukan None (di mesin ini counter-nya terbaca)
-
-- [ ] **Step 7: Commit**
-
-```bash
-git add lyra/sistem.py tests/test_sistem.py
-git commit -m "feat: baca metrik CPU, RAM, GPU, baterai"
-```
+Satu jebakan yang tertangkap di Step 6 dan ikut diperbaiki:
+`psutil.cpu_percent()` tanpa interval melaporkan pemakaian **sejak panggilan
+terakhir**, jadi panggilan pertama selalu mengembalikan `0.0` — angka yang
+terlihat seperti pengukuran padahal bukan. `sistem.py` memanggilnya sekali
+saat modul dimuat dan membuang hasilnya.
 
 ---
 
@@ -661,8 +496,8 @@ git commit -m "feat: baca metrik CPU, RAM, GPU, baterai"
 - Modify: `tests/test_ui.py` — tes `set_sistem()`
 
 **Interfaces:**
-- Consumes: `sistem.Metrik`, `sistem.baca_metrik`, `sistem.baca_gpu` (Task 4)
-- Produces: pesan WebSocket `{"sistem": {"cpu": str, "ram": str, "ram_teks": str, "gpu": str, "baterai": str, "cpu_nilai": float|None, "ram_nilai": float|None, "gpu_nilai": float|None, "baterai_nilai": float|None}}`
+- Consumes: `sistem.Metrik`, `sistem.baca_metrik`, `sistem.persen`, `sistem.giga` (Task 4)
+- Produces: pesan WebSocket `{"sistem": {"cpu": str, "ram": str, "ram_teks": str, "disk": str, "disk_teks": str, "baterai": str, "cpu_nilai": float|None, "ram_nilai": float|None, "disk_nilai": float|None, "baterai_nilai": float|None}}`
 
 - [ ] **Step 1: Tulis tes yang gagal**
 
@@ -677,14 +512,17 @@ def test_set_sistem_mengirim_teks_dan_nilai():
 
     asyncio.run(t.set_sistem(Metrik(
         cpu=32.4, ram_persen=61.0, ram_pakai_gb=7.5, ram_total_gb=12.0,
-        gpu=None, baterai=98)))
+        disk_persen=60.5, disk_pakai_gb=287.7, disk_total_gb=475.4,
+        baterai=None)))
 
     kirim = telinga.terkirim[-1]["sistem"]
     assert kirim["cpu"] == "32%"
-    assert kirim["gpu"] == "—"
-    assert kirim["gpu_nilai"] is None
-    assert kirim["ram_teks"] == "7.5 / 12.0 GB"
+    assert kirim["ram_teks"] == "7.5 GB / 12.0 GB"
     assert kirim["cpu_nilai"] == 32.4
+    # Mesin desktop tidak punya baterai. Itu bukan kegagalan, tapi juga bukan
+    # nol persen.
+    assert kirim["baterai"] == "—"
+    assert kirim["baterai_nilai"] is None
 ```
 
 `TelingaPalsu` sudah ada di `tests/test_ui.py:7` — pakai itu, jangan membuat yang baru.
@@ -709,13 +547,15 @@ Sisipkan setelah `set_tugas()`:
         await self.telinga.kirim({"sistem": {
             "cpu": sistem.persen(m.cpu),
             "ram": sistem.persen(m.ram_persen),
-            "ram_teks": (f"{m.ram_pakai_gb} / {m.ram_total_gb} GB"
-                         if m.ram_total_gb else "—"),
-            "gpu": sistem.persen(m.gpu),
+            "ram_teks": (f"{sistem.giga(m.ram_pakai_gb)} / "
+                         f"{sistem.giga(m.ram_total_gb)}"),
+            "disk": sistem.persen(m.disk_persen),
+            "disk_teks": (f"{sistem.giga(m.disk_pakai_gb)} / "
+                          f"{sistem.giga(m.disk_total_gb)}"),
             "baterai": sistem.persen(m.baterai),
             "cpu_nilai": m.cpu,
             "ram_nilai": m.ram_persen,
-            "gpu_nilai": m.gpu,
+            "disk_nilai": m.disk_persen,
             "baterai_nilai": m.baterai,
         }})
 ```
@@ -735,23 +575,19 @@ Sisipkan sebelum `penyapa = asyncio.create_task(sapa_halaman())` (baris 187):
     async def kumpulkan_metrik():
         """Baca metrik mesin dan kirim ke halaman.
 
-        Dua irama berbeda dengan sengaja: metrik murah tiap 2 detik, GPU tiap
-        10 detik karena sekali baca butuh spawn PowerShell ~0,5 detik. Satu
-        irama untuk keduanya berarti LYRA membebani CPU yang sedang diukurnya.
+        Seluruh pembacaan murah (0,5 ms diukur), jadi satu irama cukup. Kalau
+        suatu saat ada metrik mahal ditambahkan, ia butuh loop sendiri —
+        jangan diselipkan ke sini, karena ia akan membebani CPU yang justru
+        sedang diukurnya.
 
         Kegagalan apa pun tidak boleh menjatuhkan LYRA — panel metrik adalah
         keterangan, bukan alat kerja.
         """
-        gpu = None
-        putaran = 0
         while True:
             try:
-                if putaran % 5 == 0:
-                    gpu = await asyncio.to_thread(sistem.baca_gpu)
-                await tampilan.set_sistem(sistem.baca_metrik(gpu))
+                await tampilan.set_sistem(sistem.baca_metrik())
             except Exception:
                 pass
-            putaran += 1
             await asyncio.sleep(2)
 
     pengumpul = asyncio.create_task(kumpulkan_metrik())
@@ -823,10 +659,11 @@ git commit -m "feat: kirim metrik mesin ke halaman tiap dua detik"
     </div>
     <div class="metrik-ket" id="ketRam"></div>
     <div class="metrik">
-      <span class="metrik-nama">GPU</span>
-      <span class="metrik-jalur"><i class="metrik-isi" id="barGpu"></i></span>
-      <span class="metrik-angka" id="angkaGpu">—</span>
+      <span class="metrik-nama">Disk</span>
+      <span class="metrik-jalur"><i class="metrik-isi" id="barDisk"></i></span>
+      <span class="metrik-angka" id="angkaDisk">—</span>
     </div>
+    <div class="metrik-ket" id="ketDisk"></div>
     <div class="metrik">
       <span class="metrik-nama">Baterai</span>
       <span class="metrik-jalur"><i class="metrik-isi" id="barBat"></i></span>
@@ -853,9 +690,10 @@ git commit -m "feat: kirim metrik mesin ke halaman tiap dua detik"
     };
     isi('barCpu', 'angkaCpu', s.cpu, s.cpu_nilai);
     isi('barRam', 'angkaRam', s.ram, s.ram_nilai);
-    isi('barGpu', 'angkaGpu', s.gpu, s.gpu_nilai);
+    isi('barDisk', 'angkaDisk', s.disk, s.disk_nilai);
     isi('barBat', 'angkaBat', s.baterai, s.baterai_nilai);
     document.getElementById('ketRam').textContent = s.ram_teks;
+    document.getElementById('ketDisk').textContent = s.disk_teks;
   }
 ```
 
@@ -869,11 +707,11 @@ Tambahkan setelah baris `if (d.tugas !== undefined) gambarTugas(d.tugas);`:
 
 - [ ] **Step 5: Periksa panelnya terisi angka nyata**
 
-Jalankan LYRA, tunggu 12 detik supaya GPU sempat terbaca, lalu:
+Jalankan LYRA, lalu:
 ```powershell
-.\.venv\Scripts\python.exe tools\periksa_halaman.py http://localhost:8766/ "JSON.stringify(['angkaCpu','angkaRam','angkaGpu','angkaBat'].map(i=>document.getElementById(i).textContent))" hasil_sistem.png
+.\.venv\Scripts\python.exe tools\periksa_halaman.py http://localhost:8766/ "JSON.stringify(['angkaCpu','angkaRam','angkaDisk','angkaBat'].map(i=>document.getElementById(i).textContent))" hasil_sistem.png
 ```
-Expected: empat nilai persen sungguhan, mis. `["12%","61%","8%","98%"]` — bukan `["—","—","—","—"]`
+Expected: empat nilai persen sungguhan, mis. `["12%","88%","60%","100%"]` — bukan `["—","—","—","—"]`, dan CPU bukan `"0%"` (lihat jebakan `cpu_percent()` di Task 4)
 
 - [ ] **Step 6: Bandingkan gambarnya dengan mockup**
 

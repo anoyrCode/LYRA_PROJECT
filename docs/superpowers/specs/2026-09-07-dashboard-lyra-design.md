@@ -131,25 +131,42 @@ pembacaan I/O dipisah tipis di ujungnya.
 | Baris | Sumber | Catatan |
 |---|---|---|
 | CPU | `psutil.cpu_percent()` | murah |
-| RAM | `psutil.virtual_memory()` | murah, tampilkan juga "7,5 / 12 GB" |
-| GPU | performance counter Windows `\GPU Engine(*)\Utilization Percentage` | **mahal** — lihat di bawah |
-| BATERAI | `psutil.sensors_battery()` | menggantikan TEMP |
+| RAM | `psutil.virtual_memory()` | murah, tampilkan juga "6,4 GB / 7,3 GB" |
+| DISK | `psutil.disk_usage("C:\\")` | murah, menggantikan GPU |
+| BATERAI | `psutil.sensors_battery()` | murah, menggantikan TEMP |
+
+Seluruh panel terbaca dalam **0,5 ms**. Karena itu tidak ada irama pembacaan
+kedua: satu loop 2 detik mengurus semuanya.
 
 **TEMP diganti BATERAI.** Mesin ini tidak punya sensor suhu yang terbaca —
 `MSAcpi_ThermalZoneTemperature` tidak tersedia, dan satu-satunya jalan adalah
 memasang LibreHardwareMonitor sebagai aplikasi terpisah yang harus ikut
-menyala. Baterai terbaca (98% saat diukur), berubah sepanjang hari, dan
-`psutil` menyediakannya tanpa proses tambahan. Panelnya tetap empat baris
-seimbang seperti mockup.
+menyala. Baterai terbaca, berubah sepanjang hari, dan `psutil` menyediakannya
+tanpa proses tambahan.
 
-**GPU dibaca terpisah dengan interval jauh lebih lambat.** Sekali baca
-menjumlahkan 482 engine dan butuh spawn PowerShell ~0,5 detik — kalau ikut
-irama metrik lain, ia sendiri yang membebani CPU yang sedang diukurnya.
-Interval GPU 10 detik, metrik lain 2 detik.
+**GPU diganti DISK — revisi 2026-09-07 setelah pengukuran.** Rancangan awal
+memakai performance counter Windows dengan perkiraan ~0,5 detik sekali baca.
+Diukur saat implementasi, angka sebenarnya **2,8 detik** untuk 482 engine, dan
+1,6 detik kalau disaring ke engine 3D saja (yang juga melewatkan compute dan
+video). Biaya itu milik `Get-Counter` mengenumerasi instance, bukan biaya
+menyalakan PowerShell — yang cuma 0,24 detik — jadi tidak bisa ditawar dengan
+perintah yang lebih pintar. Empat kali pengukuran konsisten.
+
+Dibaca tiap 10 detik, satu baris itu sendirian akan memakan 16–28% satu inti
+terus-menerus, di mesin yang justru dipilih karena hemat, untuk angka yang di
+GPU terintegrasi hampir selalu mendekati nol. Disk memberi baris keempat yang
+sama informatifnya dengan biaya mikrodetik.
 
 **Pembacaan gagal menampilkan `—`, bukan `0%`.** Nol adalah angka; garis
 adalah ketidaktahuan. Membedakannya penting justru karena seluruh spec ini
 tentang tidak menampilkan angka palsu.
+
+Konsekuensinya sampai ke `psutil.cpu_percent()`: tanpa interval, ia melaporkan
+pemakaian sejak panggilan terakhir, dan **panggilan pertama selalu
+mengembalikan 0.0** karena belum punya pembanding. Nol itu terlihat seperti
+pengukuran padahal bukan. `sistem.py` memanggilnya sekali saat modul dimuat
+dan membuang hasilnya, supaya pembacaan pertama yang benar-benar ditampilkan
+sudah punya pembanding.
 
 ### 4.2 `lyra/kejadian.py` — Aktivitas Terakhir & Notifikasi
 
@@ -274,9 +291,10 @@ Jujur dicatat supaya tidak ada yang mengira ini kelalaian:
 
 ## 9. Kinerja
 
-- Tiap panel punya iramanya sendiri: metrik 2 detik, GPU 10 detik, agenda &
-  tugas hanya saat berkasnya berubah, kejadian saat terjadi. **Bukan satu
-  timer yang menggambar ulang semuanya.**
+- Tiap panel punya iramanya sendiri: metrik 2 detik, agenda & tugas hanya saat
+  berkasnya berubah, kejadian saat terjadi. **Bukan satu timer yang menggambar
+  ulang semuanya.** (Irama kedua untuk GPU tidak jadi ada — metriknya diganti
+  disk, lihat 4.1.)
 - Pembaruan panel menyentuh node teks yang sudah ada, tidak membangun ulang
   HTML kartu — kartu yang dibangun ulang tiap 2 detik membuat teks tidak bisa
   diseleksi dan memaksa layout ulang.
@@ -316,8 +334,12 @@ Jujur dicatat supaya tidak ada yang mengira ini kelalaian:
 - **Pergeseran `--emas` mengubah orb.** Cincin emas yang ada sekarang ikut
   berubah jadi lebih pucat. Kalau pengguna lebih suka yang lama, token ini
   dipisah jadi dua (emas orb vs emas teks) — perubahan sebaris.
-- **Performance counter GPU bisa tidak tersedia** di mesin lain atau setelah
-  pembaruan driver. Sudah ditangani: barisnya menampilkan `—`.
+- **Baterai tidak ada di mesin desktop.** Sudah ditangani: barisnya
+  menampilkan `—`, bukan 0%.
+- **Perkiraan biaya di spec bisa meleset jauh.** Sudah terjadi sekali: GPU
+  ditaksir 0,5 detik, ternyata 2,8 detik, dan metriknya harus diganti saat
+  implementasi. Angka biaya di spec ini adalah taksiran sampai ada yang
+  mengukurnya — ukur sebelum membangun di atasnya.
 - **Halaman jadi jauh lebih padat.** Kalau laju turun di mesin sasaran,
   urutan pelepasannya: inti partikel dulu, lalu latar plasma, panel terakhir —
   panel adalah alat kerja, bukan hiasan.
