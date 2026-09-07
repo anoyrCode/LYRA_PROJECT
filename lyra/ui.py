@@ -15,7 +15,7 @@ Telinga.tanya_izin() lalu langsung ke halaman — modul ini tidak terlibat.
 """
 from __future__ import annotations
 
-from lyra import tts
+from lyra import sistem, tts
 from lyra.tugas import Tugas
 
 BATAS_DENGAR = 200
@@ -83,6 +83,28 @@ class Tampilan:
             }
             for t in daftar
         ]})
+
+    async def set_sistem(self, m: sistem.Metrik) -> None:
+        """Kirim metrik mesin ke halaman.
+
+        Teks dan angka dikirim berpasangan: teks untuk dibaca manusia, angka
+        untuk panjang bar. Angka None berarti nilainya tidak diketahui —
+        halaman menggambar bar kosong, bukan bar nol.
+        """
+        await self.telinga.kirim({"sistem": {
+            "cpu": sistem.persen(m.cpu),
+            "ram": sistem.persen(m.ram_persen),
+            "ram_teks": (f"{sistem.giga(m.ram_pakai_gb)} / "
+                         f"{sistem.giga(m.ram_total_gb)}"),
+            "disk": sistem.persen(m.disk_persen),
+            "disk_teks": (f"{sistem.giga(m.disk_pakai_gb)} / "
+                          f"{sistem.giga(m.disk_total_gb)}"),
+            "baterai": sistem.persen(m.baterai),
+            "cpu_nilai": m.cpu,
+            "ram_nilai": m.ram_persen,
+            "disk_nilai": m.disk_persen,
+            "baterai_nilai": m.baterai,
+        }})
 
     async def ucapkan(self, teks: str, suara: str) -> None:
         """Buat audio lalu kirim ke browser untuk dimainkan.

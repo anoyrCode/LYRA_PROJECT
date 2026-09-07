@@ -1,5 +1,6 @@
 from datetime import date
 
+from lyra.sistem import Metrik
 from lyra.tugas import Tugas
 from lyra.ui import Tampilan, potong
 
@@ -72,3 +73,38 @@ async def test_tugas_kosong_kirim_array_kosong():
     t = TelingaPalsu()
     await Tampilan(t).set_tugas([])
     assert t.terkirim == [{"tugas": []}]
+
+
+def _metrik(**ganti):
+    # Angka sengaja dijauhkan dari titik tepat ,5: round() Python membulatkan
+    # ke genap di sana, jadi 60,5 jadi "60%" — benar, tapi bikin tesnya
+    # terbaca seperti ada yang salah.
+    nilai = dict(cpu=32.4, ram_persen=61.0, ram_pakai_gb=7.5,
+                 ram_total_gb=12.0, disk_persen=60.4, disk_pakai_gb=287.7,
+                 disk_total_gb=475.4, baterai=98)
+    nilai.update(ganti)
+    return Metrik(**nilai)
+
+
+async def test_sistem_mengirim_teks_dan_nilai():
+    """Halaman butuh dua-duanya: teks untuk dibaca, angka untuk panjang bar."""
+    t = TelingaPalsu()
+    await Tampilan(t).set_sistem(_metrik())
+
+    kirim = t.terkirim[-1]["sistem"]
+    assert kirim["cpu"] == "32%"
+    assert kirim["cpu_nilai"] == 32.4
+    assert kirim["ram_teks"] == "7.5 GB / 12.0 GB"
+    assert kirim["disk"] == "60%"
+    assert kirim["disk_teks"] == "287.7 GB / 475.4 GB"
+
+
+async def test_sistem_tanpa_baterai_bergaris_bukan_nol():
+    """Mesin desktop tidak punya baterai. Itu bukan kegagalan, tapi juga
+    bukan nol persen — bar-nya harus kosong, bukan digambar penuh nol."""
+    t = TelingaPalsu()
+    await Tampilan(t).set_sistem(_metrik(baterai=None))
+
+    kirim = t.terkirim[-1]["sistem"]
+    assert kirim["baterai"] == "—"
+    assert kirim["baterai_nilai"] is None

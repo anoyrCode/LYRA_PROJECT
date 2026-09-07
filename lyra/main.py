@@ -6,7 +6,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from lyra import tugas
+from lyra import sistem, tugas
 from lyra.agent import Otak
 from lyra.config import muat, periksa_api_key
 from lyra.ear import PortTerpakai, Telinga
@@ -184,6 +184,26 @@ async def jalankan() -> None:
                 pernah = False
             await asyncio.sleep(1)
 
+    async def kumpulkan_metrik():
+        """Baca metrik mesin dan kirim ke halaman tiap dua detik.
+
+        Seluruh pembacaan murah — 0,5 ms diukur — jadi satu irama cukup.
+        Kalau suatu saat ada metrik mahal ditambahkan, ia butuh loop sendiri;
+        jangan diselipkan ke sini, karena ia akan membebani CPU yang justru
+        sedang diukurnya. (Itu yang membatalkan rencana baris GPU: 2,8 detik
+        sekali baca.)
+
+        Kegagalan apa pun tidak boleh menjatuhkan LYRA — panel metrik
+        keterangan, bukan alat kerja.
+        """
+        while True:
+            try:
+                await tampilan.set_sistem(sistem.baca_metrik())
+            except Exception:
+                pass
+            await asyncio.sleep(2)
+
+    pengumpul = asyncio.create_task(kumpulkan_metrik())
     penyapa = asyncio.create_task(sapa_halaman())
 
     # Satu tempat menunggu untuk kedua jalur: hotkey menyuruh halaman
@@ -200,6 +220,7 @@ async def jalankan() -> None:
             await satu_putaran(otak, tampilan, konfig, tampilan.ucapkan, teks)
             terakhir = loop.time()
     finally:
+        pengumpul.cancel()
         penyapa.cancel()
         pendengar.berhenti()
         await otak.matikan()
