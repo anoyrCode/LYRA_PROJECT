@@ -106,13 +106,22 @@
   .dunia {
     position: relative; z-index: 2;
     height: 100%;
-    display: flex; flex-direction: column;
-    padding: 1rem 1.2rem 0;
+    display: grid;
+    grid-template-columns: 22.5fr 44fr 29.5fr;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "atas   atas    atas"
+      "kiri   tengah  kanan"
+      "kaki   kaki    kaki";
+    column-gap: 30px;
+    row-gap: 14px;
+    padding: 1rem 1.2rem .4rem;
   }
 
   /* ---------- HUD kiri atas ---------- */
 
   .hud {
+    grid-area: atas;
     display: flex; align-items: flex-start; gap: 1.4rem;
     font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
     color: var(--redup);
@@ -329,11 +338,15 @@
   /* Tugas coding project aktif, tersimpan di vault Obsidian dan diedit
      lewat suara/Claude — bukan diklik di sini. Panel ini murni menampilkan. */
 
+  /* Dulu satu bagian di kolom tunggal, dipisahkan garis bawah. Sekarang jadi
+     kartu di kolom kiri seperti panel lain — dua bentuk berbeda bersebelahan
+     terbaca sebagai kelalaian, bukan pilihan. */
   .tugas-panel {
     flex: none;
-    max-width: 720px; width: 100%; margin: 0 auto;
-    padding: .8rem 0;
-    border-bottom: 1px solid var(--garis);
+    background: var(--kartu);
+    border: 1px solid var(--tepi);
+    border-radius: 10px;
+    padding: 15px 17px;
   }
   .tugas-judul {
     font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
@@ -435,9 +448,10 @@
   /* ---------- bilah bawah ---------- */
 
   .bilah {
+    grid-area: kaki;
     flex: none;
     display: flex; align-items: center; gap: 1rem;
-    max-width: 720px; width: 100%; margin: 0 auto;
+    width: 100%;
     padding: .55rem 0 .7rem;
     border-top: 1px solid var(--garis);
     font-size: 9px; letter-spacing: .18em; text-transform: uppercase;
@@ -520,7 +534,67 @@
     font-size: 10px; letter-spacing: .12em; color: var(--samar);
   }
 
+  /* ---------- rangka tiga kolom ---------- */
+  /* Proporsi diukur dari refrensi2.png (lebar 1672px): kiri 373, tengah 735,
+     kanan 496 — rasio 1 : 1,97 : 1,33. Lihat spec 2026-09-07 bagian 3.2. */
+
+  .kolom {
+    display: flex; flex-direction: column; gap: 20px;
+    min-height: 0; min-width: 0;
+  }
+  #kolomKiri   { grid-area: kiri; }
+  #kolomTengah { grid-area: tengah; }
+  #kolomKanan  { grid-area: kanan; }
+
+  .kartu-panel {
+    background: var(--kartu);
+    border: 1px solid var(--tepi);
+    border-radius: 10px;
+    padding: 15px 17px;
+    flex: none;
+  }
+  .kartu-judul {
+    font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--samar); margin-bottom: 13px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  /* ---------- bilah atas ---------- */
+
+  .hud-pengguna { display: flex; align-items: center; gap: 9px; }
+  .hud-avatar {
+    width: 27px; height: 27px; border-radius: 50%;
+    border: 1px solid var(--tepi); background: var(--kartu);
+    display: grid; place-items: center;
+    font-size: 12px; color: var(--cyan); letter-spacing: 0;
+  }
+  .hud-nama {
+    font-size: 12px; color: var(--tulang);
+    letter-spacing: .04em; text-transform: none;
+  }
+  .hud-setelan {
+    background: none; border: 0; color: var(--samar); cursor: pointer;
+    font-size: 16px; line-height: 1; padding: 4px 5px;
+    font-family: inherit;
+  }
+  .hud-setelan:hover { color: var(--cyan); }
+  .hud-setelan.mati { color: var(--merah); }
+
   /* ---------- layar sempit ---------- */
+
+  /* Di jendela sempit semuanya jadi satu kolom, dan orb tetap di atas: LYRA
+     harus tetap terpakai walau jendelanya kecil, dan yang paling sering
+     dibutuhkan adalah tombol bicaranya. */
+  @media (max-width: 1100px) {
+    .dunia {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto auto auto auto;
+      grid-template-areas: "atas" "tengah" "kiri" "kanan" "kaki";
+      column-gap: 0; row-gap: 20px;
+      height: auto; min-height: 100%;
+    }
+    body { overflow-y: auto; }
+  }
 
   @media (max-width: 620px) {
     .dunia { padding: .8rem .9rem 0; }
@@ -557,7 +631,21 @@
       <span id="keadaan">menghubungkan</span>
     </div>
     <span class="merek">LYRA</span>
+    <div class="hud-pengguna" id="hudPengguna" hidden></div>
+    <button class="hud-setelan" id="tombolSuara" title="Matikan suara"
+            aria-label="Matikan suara">&#9776;</button>
   </div>
+
+  <div class="kolom" id="kolomKiri">
+    <div class="kartu-panel" id="panelSistem" hidden></div>
+    <div class="tugas-panel" id="tugasPanel" hidden>
+      <div class="tugas-judul" id="tugasJudul"></div>
+      <div id="tugasDaftar"></div>
+    </div>
+    <div class="kartu-panel" id="panelAktivitas" hidden></div>
+  </div>
+
+  <div class="kolom" id="kolomTengah">
 
   <div class="panggung">
     <div class="orb">
@@ -625,11 +713,6 @@
     <div class="simpul" id="s3">kerjakan</div>
   </div>
 
-  <div class="tugas-panel" id="tugasPanel" hidden>
-    <div class="tugas-judul" id="tugasJudul"></div>
-    <div id="tugasDaftar"></div>
-  </div>
-
   <div class="isi">
     <div class="aliran" id="aliran">
       <div class="giliran sapaan">
@@ -642,6 +725,17 @@
       <summary>Detail kerja</summary>
       <div id="detail"></div>
     </details>
+  </div>
+
+  <div class="kartu-panel" id="panelBrief" hidden></div>
+  <div id="chipSaran" hidden></div>
+
+  </div><!-- /kolomTengah -->
+
+  <div class="kolom" id="kolomKanan">
+    <div class="kartu-panel" id="panelAi" hidden></div>
+    <div class="kartu-panel" id="panelAgenda" hidden></div>
+    <div class="kartu-panel" id="panelNotifikasi" hidden></div>
   </div>
 
   <div class="bilah">
