@@ -612,6 +612,35 @@
 
   /* ---------- aktivitas & notifikasi ---------- */
 
+  /* ---------- agenda berikutnya ---------- */
+
+  .agenda-garis {
+    border-left: 2px solid var(--cyan);
+    padding-left: 12px; margin-bottom: 15px;
+  }
+  .agenda-judul { font-size: 15px; color: var(--tulang); margin-bottom: 3px; }
+  .agenda-tempat { font-size: 11px; color: var(--redup); }
+  .chip-kategori {
+    font-size: 8px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--ungu); border: 1px solid var(--ungu); border-radius: 3px;
+    padding: 2px 7px; margin-left: 8px; white-space: nowrap;
+  }
+  .mundur {
+    display: flex; justify-content: center; gap: 16px;
+    border: 1px solid var(--tepi); border-radius: 8px; padding: 9px 0;
+  }
+  .mundur-blok { text-align: center; }
+  .mundur-angka {
+    font-family: var(--mono); font-size: 21px; color: var(--tulang);
+    line-height: 1.1;
+  }
+  .mundur-label {
+    font-size: 8px; letter-spacing: .18em; color: var(--samar);
+    text-transform: uppercase;
+  }
+
+  /* ---------- aktivitas & notifikasi ---------- */
+
   .kejadian {
     display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px;
   }
@@ -877,7 +906,32 @@
 
   <div class="kolom" id="kolomKanan">
     <div class="kartu-panel" id="panelAi" hidden></div>
-    <div class="kartu-panel" id="panelAgenda" hidden></div>
+    <div class="kartu-panel" id="panelAgenda" hidden>
+      <div class="kartu-judul">
+        <span>Agenda Berikutnya</span><span id="agendaJam"></span>
+      </div>
+      <div class="agenda-garis">
+        <div class="agenda-judul">
+          <span id="agendaJudul"></span>
+          <span class="chip-kategori" id="agendaKategori" hidden></span>
+        </div>
+        <div class="agenda-tempat" id="agendaTempat"></div>
+      </div>
+      <div class="mundur">
+        <div class="mundur-blok">
+          <div class="mundur-angka" id="mJam">00</div>
+          <div class="mundur-label">Jam</div>
+        </div>
+        <div class="mundur-blok">
+          <div class="mundur-angka" id="mMenit">00</div>
+          <div class="mundur-label">Menit</div>
+        </div>
+        <div class="mundur-blok">
+          <div class="mundur-angka" id="mDetik">00</div>
+          <div class="mundur-label">Detik</div>
+        </div>
+      </div>
+    </div>
     <div class="kartu-panel" id="panelNotifikasi" hidden>
       <div class="kartu-judul"><span>Notifikasi</span></div>
       <div id="daftarNotifikasi"></div>
@@ -1037,6 +1091,38 @@
       `${(i * langkah).toFixed(1)},${(46 - (v / 100) * 44).toFixed(1)}`
     ).join(' '));
   }
+
+  /* ---------- agenda berikutnya ---------- */
+  let agendaMulai = null;          /* Date agenda terdekat, atau null */
+
+  function gambarAgenda(a) {
+    /* null berarti tidak ada agenda yang belum lewat. Panelnya disembunyikan
+       — menampilkannya dengan hitung mundur nol lebih membingungkan
+       daripada tidak menampilkannya sama sekali. */
+    if (!a) { panelAgenda.hidden = true; agendaMulai = null; return; }
+
+    panelAgenda.hidden = false;
+    agendaMulai = new Date(a.mulai_iso);
+    agendaJam.textContent = a.jam;
+    agendaJudul.textContent = a.judul;
+    agendaTempat.textContent = a.tempat || '';
+    agendaKategori.hidden = !a.kategori;
+    agendaKategori.textContent = a.kategori || '';
+    hitungMundur();
+  }
+
+  /* Satu timer 1 detik yang hanya menyentuh tiga angka. Sisa waktunya
+     dihitung di sini, bukan dikirim dari Python — mengirimnya berarti satu
+     pesan WebSocket tiap detik untuk mengubah tiga angka. */
+  function hitungMundur() {
+    if (!agendaMulai) return;
+    const sisa = Math.max(0, Math.floor((agendaMulai - new Date()) / 1000));
+    const dua = (n) => String(n).padStart(2, '0');
+    mJam.textContent   = dua(Math.floor(sisa / 3600));
+    mMenit.textContent = dua(Math.floor(sisa / 60) % 60);
+    mDetik.textContent = dua(sisa % 60);
+  }
+  setInterval(hitungMundur, 1000);
 
   /* ---------- aktivitas & notifikasi ---------- */
   function barisKejadian(k) {
@@ -1420,6 +1506,7 @@
       if (d.tugas !== undefined) gambarTugas(d.tugas);
       if (d.sistem) gambarSistem(d.sistem);
       if (d.kejadian) gambarKejadian(d);
+      if (d.agenda !== undefined) gambarAgenda(d.agenda);
       if (d.detail !== undefined) detailEl.textContent = d.detail;
       if (d.kaki)    kakiEl.textContent = d.kaki;
     };

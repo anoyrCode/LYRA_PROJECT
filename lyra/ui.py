@@ -84,6 +84,24 @@ class Tampilan:
             for t in daftar
         ]})
 
+    async def set_agenda(self, a) -> None:
+        """Kirim agenda terdekat, atau None kalau tidak ada.
+
+        Waktu mulai dikirim sebagai ISO, bukan sisa detik: hitung mundurnya
+        berjalan di halaman. Mengirim sisa detik dari sini berarti satu pesan
+        WebSocket tiap detik hanya untuk mengubah tiga angka.
+        """
+        if a is None:
+            await self.telinga.kirim({"agenda": None})
+            return
+        await self.telinga.kirim({"agenda": {
+            "judul": a.judul,
+            "tempat": a.tempat,
+            "kategori": a.kategori,
+            "jam": a.mulai.strftime("%H:%M"),
+            "mulai_iso": a.mulai.isoformat(),
+        }})
+
     async def set_kejadian(self, catatan) -> None:
         """Kirim kedua tapisan sekaligus.
 

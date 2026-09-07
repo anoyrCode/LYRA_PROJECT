@@ -1,5 +1,6 @@
 from datetime import date, datetime
 
+from lyra.agenda import Agenda
 from lyra.kejadian import Catatan
 from lyra.sistem import Metrik
 from lyra.tugas import Tugas
@@ -116,6 +117,30 @@ async def test_kejadian_mengirim_dua_tapisan_dan_hitungan():
         "jam": "13:49", "tingkat": "peringatan", "teks": "izin ditolak"}
     assert len(kirim["kejadian"]) == 2
     assert len(kirim["notifikasi"]) == 1
+
+
+async def test_agenda_mengirim_iso_untuk_hitung_mundur():
+    """Waktu mulai dikirim sebagai ISO, bukan sisa detik: hitung mundurnya
+    berjalan di halaman. Mengirim sisa detik dari Python berarti satu pesan
+    WebSocket tiap detik hanya untuk mengubah tiga angka."""
+    t = TelingaPalsu()
+    await Tampilan(t).set_agenda(Agenda(
+        mulai=datetime(2026, 9, 8, 14, 30), kategori="meeting",
+        durasi_menit=35, judul="Meeting dengan Client", tempat="Google Meet"))
+
+    a = t.terkirim[-1]["agenda"]
+    assert a["jam"] == "14:30"
+    assert a["mulai_iso"] == "2026-09-08T14:30:00"
+    assert a["kategori"] == "meeting"
+    assert a["judul"] == "Meeting dengan Client"
+
+
+async def test_agenda_kosong_mengirim_none():
+    """None dan daftar kosong dua hal berbeda di halaman: None
+    menyembunyikan panelnya, bukan menampilkannya dengan angka nol."""
+    t = TelingaPalsu()
+    await Tampilan(t).set_agenda(None)
+    assert t.terkirim[-1] == {"agenda": None}
 
 
 async def test_sistem_tanpa_baterai_bergaris_bukan_nol():

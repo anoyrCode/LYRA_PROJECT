@@ -6,7 +6,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from lyra import kejadian, sistem, tugas
+from lyra import agenda, kejadian, sistem, tugas
 from lyra.agent import Otak
 from lyra.config import muat, periksa_api_key
 from lyra.ear import PortTerpakai, Telinga
@@ -33,9 +33,9 @@ def sebut_hotkey(kombinasi: str) -> str:
     nama = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "cmd": "Win",
             "space": "Spasi", "enter": "Enter", "tab": "Tab"}
     bagian = []
-    for potong in kombinasi.split("+"):
-        potong = potong.strip().strip("<>")
-        bagian.append(nama.get(potong.lower(), potong.upper()))
+    for bagiannya in kombinasi.split("+"):
+        bagiannya = bagiannya.strip().strip("<>")
+        bagian.append(nama.get(bagiannya.lower(), bagiannya.upper()))
     return "+".join(bagian)
 
 
@@ -50,18 +50,20 @@ def sesi_kedaluwarsa(terakhir: float | None, menit: int, sekarang: float) -> boo
     return (sekarang - terakhir) > menit * 60
 
 
-async def _segarkan_tugas(tampilan, konfig) -> None:
-    """Baca ulang berkas tugas project aktif dan kirim ke halaman.
+async def _segarkan_vault(tampilan, konfig) -> None:
+    """Baca ulang tugas dan agenda dari vault, lalu kirim ke halaman.
 
     Dipanggil setelah setiap perintah — berhasil, gagal, atau kehabisan
     waktu — supaya panel selalu mencerminkan isi berkas terbaru. Tidak
-    melakukan apa-apa kalau fitur Tugas tidak diaktifkan, supaya perilaku
-    LYRA benar-benar tidak berubah saat konfig.vault kosong.
+    melakukan apa-apa kalau vault tidak diatur, supaya perilaku LYRA
+    benar-benar tidak berubah saat konfig.vault kosong.
     """
     if konfig.vault is None:
         return
-    daftar = tugas.baca_tugas(konfig.proyek_aktif, konfig.vault)
-    await tampilan.set_tugas(daftar)
+    await tampilan.set_tugas(
+        tugas.baca_tugas(konfig.proyek_aktif, konfig.vault))
+    daftar = agenda.baca_agenda(konfig.vault)
+    await tampilan.set_agenda(agenda.berikutnya(daftar, dt.datetime.now()))
 
 
 async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
@@ -100,7 +102,7 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
         _catat("GAGAL: batas waktu habis")
         catatan.tambah("peringatan", "Dihentikan: terlalu lama")
         await tampilan.set_kejadian(catatan)
-        await _segarkan_tugas(tampilan, konfig)
+        await _segarkan_vault(tampilan, konfig)
         return
     except Exception as e:
         await tampilan.set_status("gagal", "gagal")
@@ -109,7 +111,7 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
         _catat(f"GAGAL: {e!r}")
         catatan.tambah("peringatan", f"Gagal: {type(e).__name__}")
         await tampilan.set_kejadian(catatan)
-        await _segarkan_tugas(tampilan, konfig)
+        await _segarkan_vault(tampilan, konfig)
         return
 
     await tampilan.set_jawaban(hasil.ringkasan)
@@ -119,7 +121,7 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
     catatan.tambah("sukses", potong(hasil.ringkasan, 58))
     await tampilan.set_kejadian(catatan)
     await ucap(hasil.ringkasan, konfig.suara)
-    await _segarkan_tugas(tampilan, konfig)
+    await _segarkan_vault(tampilan, konfig)
 
 
 async def jalankan() -> None:
@@ -192,7 +194,7 @@ async def jalankan() -> None:
                     f"{konfig.proyek_aktif.name} · {konfig.model} · {tombol}"
                 )
                 await tampilan.set_status("siap", "diam")
-                await _segarkan_tugas(tampilan, konfig)
+                await _segarkan_vault(tampilan, konfig)
                 # Halaman yang baru tersambung tidak tahu apa-apa soal
                 # kejadian sebelumnya. Tanpa ini, memuat ulang tab membuat
                 # panel Aktivitas terlihat kosong padahal sesinya berjalan.
