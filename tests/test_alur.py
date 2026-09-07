@@ -235,3 +235,68 @@ async def test_tugas_tidak_disegarkan_kalau_suara_kosong(monkeypatch):
     _, ucap = perekam()
     await satu_putaran(OtakPalsu(), TampilanPalsu(), konfig, ucap, "   ")
     assert dipanggil == []
+
+
+# ---------- jalur tulis: model mengusulkan, LYRA menulis ----------
+
+class KonfigVault(Konfig):
+    def __init__(self, vault, proyek=None):
+        self.vault = vault
+        if proyek is not None:
+            self.proyek_aktif = proyek
+
+
+async def test_usulan_catat_ditulis_dan_tidak_ikut_terucap(tmp_path):
+    """Ujung ke ujung: model mengusulkan lewat penanda, LYRA yang menulis,
+    dan yang terucap sudah bersih dari penanda."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    proyek = tmp_path / "proyekku"
+
+    diucapkan, ucap = perekam()
+    otak = OtakPalsu(Hasil(
+        ringkasan="Sudah aku catat.",
+        detail="Sudah aku catat.",
+        dicatat=[("agenda", "- 2026-09-08 14:30 (meeting) Rapat tim")],
+    ))
+    tampilan = TampilanPalsu()
+
+    await satu_putaran(otak, tampilan, KonfigVault(vault, proyek), ucap,
+                       "tambah agenda rapat tim")
+
+    assert (vault / "Agenda.md").read_text(encoding="utf-8") == \
+        "- 2026-09-08 14:30 (meeting) Rapat tim\n"
+    assert diucapkan == ["Sudah aku catat."]
+    assert "CATAT" not in diucapkan[0]
+
+
+async def test_usulan_yang_ditolak_tidak_menjatuhkan_giliran(tmp_path):
+    """Model bisa mengusulkan baris yang tidak sah. Giliran ini tetap
+    selesai dan jawabannya tetap terucap — penolakan bukan kegagalan LYRA."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+
+    diucapkan, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Beres.", detail="Beres.",
+                           dicatat=[("agenda", "rm -rf /")]))
+
+    await satu_putaran(otak, TampilanPalsu(), KonfigVault(vault), ucap,
+                       "apa saja")
+
+    assert diucapkan == ["Beres."]
+    assert not (vault / "Agenda.md").exists()
+
+
+async def test_penanda_tidak_pernah_sampai_ke_ringkasan():
+    """ambil_ringkasan() memakai baris TERAKHIR, dan watak.md menyuruh model
+    menaruh kalimat ucapannya di sana. Kalau penandanya belum dibuang saat
+    ringkasan dihitung, penanda itu yang akan diucapkan lewat speaker."""
+    from lyra.agent import ambil_ringkasan
+    from lyra.catat import pisahkan
+
+    mentah = ("Aku catat agendanya ya.\n"
+              "[CATAT agenda] - 2026-09-08 14:30 Rapat tim")
+    bersih, perintah = pisahkan(mentah)
+
+    assert ambil_ringkasan(bersih) == "Aku catat agendanya ya."
+    assert perintah == [("agenda", "- 2026-09-08 14:30 Rapat tim")]

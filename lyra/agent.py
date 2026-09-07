@@ -20,6 +20,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lyra import catat
 from lyra.config import Konfigurasi
 from lyra.tugas import path_berkas_tugas
 
@@ -68,6 +69,9 @@ class Hasil:
     ringkasan: str
     detail: str
     ditolak: list[str] = field(default_factory=list)
+    # Usulan "[CATAT jenis] baris" yang sudah dipisahkan dari teks jawaban.
+    # Yang memutuskan apakah ditulis adalah catat.tulis(), bukan di sini.
+    dicatat: list[tuple[str, str]] = field(default_factory=list)
 
 
 def tulis_setelan_hook(tujuan: Path, port: int) -> Path:
@@ -385,8 +389,14 @@ dan jawab lewat suara — tidak perlu menulis apa pun.
 
             if jenis == "result":
                 detail = "\n".join(potongan).strip()
+                # Penanda dibuang SEBELUM ringkasan dihitung. ambil_ringkasan()
+                # memakai baris TERAKHIR, dan watak.md menyuruh model menaruh
+                # kalimat ucapannya di baris terakhir — kalau penandanya masih
+                # ada di sana, penanda itu yang akan diucapkan lewat speaker.
+                detail, dicatat = catat.pisahkan(detail)
                 ringkasan = pesan_penolakan(ditolak) or ambil_ringkasan(detail)
-                return Hasil(ringkasan=ringkasan, detail=detail, ditolak=ditolak)
+                return Hasil(ringkasan=ringkasan, detail=detail,
+                             ditolak=ditolak, dicatat=dicatat)
 
     async def mulai_baru(self) -> None:
         """Buang konteks percakapan dengan menyalakan ulang proses."""

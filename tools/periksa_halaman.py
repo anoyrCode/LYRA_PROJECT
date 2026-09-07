@@ -153,6 +153,10 @@ if __name__ == "__main__":
     import sys
     url = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8766/"
     skrip = sys.argv[2] if len(sys.argv) > 2 else "document.title"
-    png = sys.argv[3] if len(sys.argv) > 3 else None
+    # PowerShell membuang argumen $null saat memanggil program biasa, sehingga
+    # argumen sesudahnya bergeser satu dan ekspresi `tunggu` mendarat di slot
+    # png — lalu gagal sebagai nama berkas. Pakai "" atau "-" untuk melewati.
+    png = sys.argv[3] if len(sys.argv) > 3 else ""
+    png = png if png not in ("", "-") else None
     tunggu = sys.argv[4] if len(sys.argv) > 4 else SIAP_BAWAAN
     print(repr(jalankan_periksa(url, skrip, png, tunggu)))

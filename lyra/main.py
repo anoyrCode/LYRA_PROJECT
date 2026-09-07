@@ -6,7 +6,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from lyra import agenda, kejadian, sistem, tugas
+from lyra import agenda, catat, kejadian, sistem, tugas
 from lyra.agent import Otak
 from lyra.config import muat, periksa_api_key
 from lyra.ear import PortTerpakai, Telinga
@@ -113,6 +113,20 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
         await tampilan.set_kejadian(catatan)
         await _segarkan_vault(tampilan, konfig)
         return
+
+    # Usulan model ditulis LYRA sendiri; Claude Code tetap read-only.
+    # Penandanya sudah dipisahkan di agent.py, jadi yang tampil dan terucap
+    # di bawah sudah bersih.
+    for jenis, isi in hasil.dicatat:
+        try:
+            berkas = catat.tulis(jenis, isi, konfig.proyek_aktif, konfig.vault)
+            _catat(f"CATAT: {jenis} -> {berkas}")
+            catatan.tambah("sukses", f"Dicatat ke {jenis}")
+        except catat.PathDitolak as e:
+            # Usulan yang ditolak bukan kegagalan LYRA — dicatat supaya
+            # terlihat, lalu giliran ini diteruskan seperti biasa.
+            _catat(f"CATAT DITOLAK: {e}")
+            catatan.tambah("peringatan", f"Usulan ditolak: {e}")
 
     await tampilan.set_jawaban(hasil.ringkasan)
     await tampilan.set_detail(hasil.detail or "(tidak ada detail)")
