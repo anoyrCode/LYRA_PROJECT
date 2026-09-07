@@ -17,6 +17,81 @@ class KonfigPalsu:
         self.vault = vault
 
 
+class PipaPalsu:
+    """Pengganti stdin/stdout proses claude."""
+
+    def __init__(self, keluaran=()):
+        self._keluaran = list(keluaran)
+        self.ditulis = []
+
+    def write(self, b):
+        self.ditulis.append(b)
+
+    async def drain(self):
+        pass
+
+    async def readline(self):
+        return self._keluaran.pop(0) if self._keluaran else b""
+
+
+class ProsesPalsu:
+    def __init__(self, returncode=None, keluaran=()):
+        self.returncode = returncode
+        self.stdin = PipaPalsu()
+        self.stdout = PipaPalsu(keluaran)
+
+
+async def test_otak_mati_dinyalakan_ulang_sebelum_perintah_dikirim():
+    """Proses claude bisa mati kapan saja — crash, kuota habis, dimatikan
+    dari luar.
+
+    Tanpa pemeriksaan ini LYRA jadi zombi: ia tetap mendengar dan tetap
+    menampilkan panel, tapi SETIAP perintah sesudahnya gagal dengan
+    ConnectionResetError, selamanya, sampai pengguna mematikannya sendiri.
+
+    Direproduksi 2026-09-07 dengan taskkill pada claude.exe: dua perintah
+    berturut-turut gagal dengan galat yang sama dan tidak ada proses claude
+    yang tersisa.
+    """
+    otak = Otak(KonfigPalsu(None))
+    otak._proc = ProsesPalsu(returncode=1)          # sudah mati
+
+    dinyalakan = []
+    hidup_lagi = ProsesPalsu(
+        keluaran=[json.dumps({"type": "result"}).encode() + b"\n"])
+
+    async def mulai_baru_palsu():
+        dinyalakan.append(True)
+        otak._proc = hidup_lagi
+
+    otak.mulai_baru = mulai_baru_palsu
+
+    hasil = await otak.jalankan("halo")
+
+    assert dinyalakan == [True], "otak yang mati harus dinyalakan ulang"
+    assert hidup_lagi.stdin.ditulis, "perintah harus dikirim ke proses BARU"
+    assert hasil.ringkasan
+
+
+async def test_otak_hidup_tidak_dinyalakan_ulang():
+    """Menyalakan ulang membuang konteks percakapan. Itu hanya boleh terjadi
+    kalau prosesnya memang sudah mati."""
+    otak = Otak(KonfigPalsu(None))
+    otak._proc = ProsesPalsu(
+        keluaran=[json.dumps({"type": "result"}).encode() + b"\n"])
+
+    dinyalakan = []
+
+    async def mulai_baru_palsu():
+        dinyalakan.append(True)
+
+    otak.mulai_baru = mulai_baru_palsu
+
+    await otak.jalankan("halo")
+
+    assert dinyalakan == []
+
+
 def test_hidup_false_sebelum_proses_dinyalakan():
     """Panel AI Status menampilkan ini sebagai "Memori". Sebelum nyalakan(),
     jawabannya harus tidak aktif — bukan meledak karena _proc masih None."""

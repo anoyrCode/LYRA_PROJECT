@@ -285,6 +285,21 @@ Sebagai keterangan saja, berkasnya ada di:
         if self._proc is None:
             raise RuntimeError("Otak belum dinyalakan.")
 
+        # Prosesnya bisa mati kapan saja tanpa ada yang memberi tahu: crash,
+        # kuota habis, atau dimatikan dari luar. Memeriksa `is None` saja
+        # tidak cukup — objeknya masih ada, cuma prosesnya sudah tidak.
+        #
+        # Tanpa pemeriksaan ini LYRA jadi zombi: ia tetap mendengar dan
+        # panelnya tetap hidup, tapi SETIAP perintah sesudahnya gagal dengan
+        # ConnectionResetError, selamanya, sampai pengguna mematikannya
+        # sendiri. Direproduksi 2026-09-07 dengan taskkill.
+        #
+        # Konteks percakapan memang hilang saat dinyalakan ulang. Itu jauh
+        # lebih baik daripada LYRA yang tidak bisa menjawab apa pun lagi —
+        # pertimbangan yang sama sudah dipakai di _bersihkan_sisa().
+        if not self.hidup():
+            await self.mulai_baru()
+
         await self._bersihkan_sisa()
 
         pesan = {

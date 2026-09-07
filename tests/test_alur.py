@@ -19,10 +19,14 @@ def jangan_tulis_log_asli(monkeypatch):
 
 
 class OtakPalsu:
-    def __init__(self, hasil=None):
+    def __init__(self, hasil=None, hidup=True):
         self.diterima = []
+        self._hidup = hidup
         self._hasil = hasil or Hasil(ringkasan="Sudah diperbaiki.",
                                      detail="Detail panjang.")
+
+    def hidup(self):
+        return self._hidup
 
     async def jalankan(self, perintah, saat_tumbuh=None, saat_berpikir=None):
         self.diterima.append(perintah)
@@ -36,6 +40,9 @@ class OtakPalsu:
 
 
 class OtakMeledak:
+    def hidup(self):
+        return True
+
     async def jalankan(self, perintah, saat_tumbuh=None, saat_berpikir=None):
         raise RuntimeError("proses otak mati")
 
@@ -208,6 +215,9 @@ async def test_tugas_disegarkan_setelah_timeout(monkeypatch):
                         lambda p, v: dipanggil.append((p, v)) or [])
 
     class OtakTimeout:
+        def hidup(self):
+            return True
+
         async def jalankan(self, perintah, saat_tumbuh=None, saat_berpikir=None):
             raise asyncio.TimeoutError()
 
@@ -294,6 +304,29 @@ async def test_usulan_yang_ditolak_tidak_menjatuhkan_giliran(tmp_path):
 
     assert diucapkan == ["Beres."]
     assert not (vault / "Agenda.md").exists()
+
+
+async def test_otak_yang_mati_diberitahukan_ke_pengguna():
+    """Menyalakan ulang otak membuang konteks percakapan. Kalau itu terjadi
+    diam-diam, LYRA terlihat tiba-tiba lupa tanpa sebab."""
+    _, ucap = perekam()
+    tampilan = TampilanPalsu()
+    catatan = lyra.main.kejadian.Catatan()
+
+    await satu_putaran(OtakPalsu(hidup=False), tampilan, Konfig(), ucap,
+                       "halo", catatan)
+
+    teks = [k.teks for k in catatan.semua()]
+    assert any("dinyalakan ulang" in t.lower() for t in teks), teks
+
+
+async def test_otak_hidup_tidak_memberi_peringatan_palsu():
+    _, ucap = perekam()
+    catatan = lyra.main.kejadian.Catatan()
+    await satu_putaran(OtakPalsu(), TampilanPalsu(), Konfig(), ucap, "halo",
+                       catatan)
+    teks = [k.teks for k in catatan.semua()]
+    assert not any("dinyalakan ulang" in t.lower() for t in teks), teks
 
 
 # ---------- isi vault disuapkan, bukan dibaca Claude ----------

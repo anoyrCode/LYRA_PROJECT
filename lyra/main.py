@@ -178,6 +178,14 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
             pertama = time.perf_counter() - t0
         await teruskan(nilai)
 
+    # Otak yang mati dinyalakan ulang oleh jalankan() sendiri. Yang dilakukan
+    # di sini cuma memberitahukannya: konteks percakapan sebelumnya hilang,
+    # dan pengguna berhak tahu kenapa LYRA tiba-tiba lupa.
+    if not otak.hidup():
+        _catat("OTAK: proses mati, dinyalakan ulang")
+        catatan.tambah("peringatan", "Otak dinyalakan ulang, konteks hilang")
+        await tampilan.set_kejadian(catatan)
+
     # Isi vault disisipkan ke perintah, bukan dibaca Claude — lihat
     # konteks_vault(). Yang ditampilkan dan dicatat tetap kalimat pengguna.
     try:
