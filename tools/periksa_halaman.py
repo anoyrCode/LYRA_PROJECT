@@ -121,7 +121,8 @@ SIAP_BAWAAN = "document.readyState === 'complete'"
 
 
 def jalankan_periksa(url: str, skrip: str, keluaran_png: str | None = None,
-                     tunggu: str = SIAP_BAWAAN):
+                     tunggu: str = SIAP_BAWAAN,
+                     lebar: int = LEBAR, tinggi: int = TINGGI):
     """Buka url di Chrome headless, jalankan skrip, kembalikan hasilnya.
 
     `tunggu` adalah ekspresi JavaScript yang harus bernilai benar sebelum
@@ -132,7 +133,7 @@ def jalankan_periksa(url: str, skrip: str, keluaran_png: str | None = None,
     proc = subprocess.Popen(
         [cari_chrome(), "--headless=new", f"--remote-debugging-port={port}",
          "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-         f"--window-size={LEBAR},{TINGGI}", "about:blank"],
+         f"--window-size={lebar},{tinggi}", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(60):
@@ -159,4 +160,6 @@ if __name__ == "__main__":
     png = sys.argv[3] if len(sys.argv) > 3 else ""
     png = png if png not in ("", "-") else None
     tunggu = sys.argv[4] if len(sys.argv) > 4 else SIAP_BAWAAN
-    print(repr(jalankan_periksa(url, skrip, png, tunggu)))
+    lebar = int(sys.argv[5]) if len(sys.argv) > 5 else LEBAR
+    tinggi = int(sys.argv[6]) if len(sys.argv) > 6 else TINGGI
+    print(repr(jalankan_periksa(url, skrip, png, tunggu, lebar, tinggi)))

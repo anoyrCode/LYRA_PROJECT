@@ -94,9 +94,16 @@
      dipasang `fixed` di tengah viewport sementara cincinnya diatur flexbox —
      begitu tata letak berubah (percakapan muncul), keduanya berpisah dan
      partikelnya melayang di luar cincin. */
+  /* Ukurannya ditulis eksplisit, BUKAN lewat `inset: -14%` saja. <canvas>
+     adalah replaced element: dengan inset tapi tanpa lebar/tinggi, CSS
+     memakai ukuran intrinsik canvas dan mengabaikan sisi kanan-bawah, jadi
+     kotaknya tidak pernah benar-benar mengikuti orb. Akibatnya awan
+     partikelnya tergeser dari pusat cincin dan ukurannya tidak nyambung
+     dengan orb — terlihat jelas begitu orb mulai mengecil di layar pendek. */
   #inti {
     position: absolute;
-    inset: -14%;              /* sedikit meluber keluar cincin, seperti APEX */
+    left: -14%; top: -14%;
+    width: 128%; height: 128%;   /* meluber sedikit keluar cincin, seperti APEX */
     z-index: 0;
   }
   #inti.nyala { opacity: 1; }
@@ -113,9 +120,12 @@
       "atas   atas    atas"
       "kiri   tengah  kanan"
       "kaki   kaki    kaki";
-    column-gap: 30px;
-    row-gap: 14px;
-    padding: 1rem 1.2rem .4rem;
+    /* Jarak ikut lebar layar. Nilai tetap terasa mepet di laptop dan renggang
+       di layar besar; yang penting rasio kolomnya, bukan jarak dalam piksel. */
+    column-gap: clamp(16px, 2vw, 30px);
+    row-gap: clamp(14px, 2vh, 20px);
+    padding: clamp(12px, 1.6vh, 18px) clamp(16px, 1.6vw, 26px)
+             clamp(8px, 1vh, 12px);
   }
 
   /* ---------- HUD kiri atas ---------- */
@@ -161,12 +171,17 @@
 
   /* Saat belum ada percakapan, orb memang satu-satunya yang perlu dilakukan,
      jadi ia mendapat dua pertiga layar. Begitu ada isi, ruangnya diserahkan. */
+  /* `flex: none`, bukan `flex: 2`. Dulu ia melar mengisi kolom, tapi di layar
+     pendek arah kerjanya berbalik: ia menyusut di bawah tinggi orb, dan orb
+     yang tidak boleh menyusut jadi meluber ke atas sampai kepotong tepi
+     layar. Sekarang tingginya mengikuti isinya, dan kolomnya yang bergulir
+     kalau memang tidak muat. */
   .panggung {
-    flex: 2;
+    flex: none;
     position: relative;
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
-    min-height: 0;
+    padding-top: clamp(4px, 1.5vh, 16px);
   }
   /* Tinggi dibiarkan mengikuti isi, bukan dipatok 210px. Dipatok berarti orb
      (190px) + petunjuk melebihi kotaknya, dan teks petunjuknya menabrak jalur
@@ -177,13 +192,23 @@
     padding: .3rem 0 .4rem;
   }
 
+  /* `flex: none` WAJIB. Tanpa itu orb ikut menyusut saat kolom tengah
+     kehabisan tinggi, dan di 1280x720 ia pernah tergencet jadi 300x10 —
+     cincinnya jadi garis dan awan partikelnya terlepas melayang di bawahnya.
+     Ukurannya ikut tinggi layar supaya ia mengecil dengan rapi alih-alih
+     diremas oleh tetangganya. */
   .orb {
     position: relative;
-    width: 300px; height: 300px;
+    flex: none;
+    width: clamp(160px, 30vh, 300px);
+    height: clamp(160px, 30vh, 300px);
     display: grid; place-items: center;
     transition: width .5s cubic-bezier(.4,0,.2,1), height .5s cubic-bezier(.4,0,.2,1);
   }
-  .ada-isi .orb { width: 190px; height: 190px; }
+  .ada-isi .orb {
+    width: clamp(120px, 20vh, 190px);
+    height: clamp(120px, 20vh, 190px);
+  }
 
   /* Cincin emas: SVG, bukan 3D. Lebih tajam, jauh lebih murah, dan persis
      seperti APEX yang juga menggambar cincinnya dengan SVG. */
@@ -538,9 +563,23 @@
   /* Proporsi diukur dari refrensi2.png (lebar 1672px): kiri 373, tengah 735,
      kanan 496 — rasio 1 : 1,97 : 1,33. Lihat spec 2026-09-07 bagian 3.2. */
 
+  /* Tiap kolom bergulir sendiri, bukan halamannya. Di layar pendek isi kolom
+     kiri dan kanan melebihi tingginya — tanpa ini ia terpotong diam-diam dan
+     bilah kaki menimpa teksnya. Halaman yang bergulir utuh juga salah di
+     sini: orb dan tombol bicara harus selalu terlihat, karena itu yang
+     dipakai. */
   .kolom {
     display: flex; flex-direction: column; gap: 20px;
     min-height: 0; min-width: 0;
+    overflow-y: auto; overflow-x: hidden;
+    padding-right: 4px;             /* ruang untuk batang gulir */
+    scrollbar-width: thin;
+    scrollbar-color: var(--tepi) transparent;
+  }
+  .kolom::-webkit-scrollbar { width: 6px; }
+  .kolom::-webkit-scrollbar-track { background: transparent; }
+  .kolom::-webkit-scrollbar-thumb {
+    background: var(--tepi); border-radius: 3px;
   }
   #kolomKiri   { grid-area: kiri; }
   #kolomTengah { grid-area: tengah; }
@@ -765,6 +804,40 @@
   .hud-setelan:hover { color: var(--cyan); }
   .hud-setelan.mati { color: var(--merah); }
 
+  /* ---------- layar pendek ---------- */
+  /* Laptop 1366x768 dan 1280x720 menyisakan sekitar 540px untuk kolom,
+     sementara kolom tengah butuh ~650px. Selisihnya diambil dari jarak, bukan
+     dari isi: tidak ada panel yang hilang, semuanya cuma lebih rapat.
+     Diukur, bukan ditaksir — lihat tools/periksa_halaman.py. */
+  @media (max-height: 820px) {
+    .kolom { gap: 11px; }
+    .orb { width: clamp(150px, 25vh, 300px); height: clamp(150px, 25vh, 300px); }
+    .panggung { padding-top: 2px; }
+    .petunjuk { margin-top: .35rem; }
+    .jalur { padding: .5rem 0 0; }
+
+    .kartu-panel, .tugas-panel { padding: 12px 15px; }
+    .kartu-judul { margin-bottom: 10px; }
+
+    .brief-sapaan { font-size: 20px; margin-bottom: 4px; }
+    .brief-kalimat { margin-bottom: 9px; }
+    .brief-kotak { padding: 7px 0; }
+    .brief-kotak b { font-size: 18px; }
+
+    .chip-judul { margin-bottom: 6px; }
+    .chip { padding: 5px 13px; }
+
+    .metrik { margin-bottom: 9px; }
+    .sistem-pisah { margin: 12px 0 10px; }
+    .sistem-grafik { height: 28px; margin-top: 8px; }
+    .kejadian-teks { font-size: 11px; }
+    .metrik-ket { margin: -6px 0 9px 85px; }
+    .kejadian { margin-bottom: 8px; }
+    .ai-baris { margin-bottom: 8px; }
+    .mundur { padding: 7px 0; }
+    .mundur-angka { font-size: 18px; }
+  }
+
   /* ---------- layar sempit ---------- */
 
   /* Di jendela sempit semuanya jadi satu kolom, dan orb tetap di atas: LYRA
@@ -786,8 +859,8 @@
     .hud { gap: .9rem; }
     .hud-jam { font-size: 17px; }
     .merek { letter-spacing: .3em; font-size: 10px; }
-    #inti { width: 320px; height: 320px; }
-    .ada-isi #inti { width: 220px; height: 220px; }
+    /* #inti tidak diatur di sini: ia 128% dari orb, jadi ia ikut sendiri.
+       Mematoknya dengan angka tetap justru memutus hubungan itu. */
     .orb { width: 220px; height: 220px; }
     .ada-isi .orb { width: 150px; height: 150px; }
     .ucapan { font-size: 17px; }
@@ -1345,11 +1418,16 @@
     document.getElementById(panel).hidden = false;
   }
 
+  /* Panelnya bernama "Terakhir" — dan memang harus dibatasi. Python menyimpan
+     50 kejadian; menggambar semuanya membuat kolom kiri tumbuh tanpa batas
+     sepanjang sesi, sampai mendorong panel lain keluar layar. */
+  const TAMPIL_MAKS = 6;
+
   function gambarKejadian(d) {
-    daftarKe('daftarAktivitas', 'panelAktivitas', d.kejadian,
-             'Belum ada aktivitas.');
-    daftarKe('daftarNotifikasi', 'panelNotifikasi', d.notifikasi,
-             'Tidak ada notifikasi.');
+    daftarKe('daftarAktivitas', 'panelAktivitas',
+             d.kejadian.slice(0, TAMPIL_MAKS), 'Belum ada aktivitas.');
+    daftarKe('daftarNotifikasi', 'panelNotifikasi',
+             d.notifikasi.slice(0, TAMPIL_MAKS), 'Tidak ada notifikasi.');
     belumDibaca.hidden = d.belum_dibaca === 0;
     belumDibaca.textContent = d.belum_dibaca + ' belum dibaca';
     briefNotif.textContent = d.belum_dibaca;
@@ -2076,7 +2154,12 @@
       adegan.add(titik);
 
       function ukur() {
-        const s = kanvas.clientWidth || 300;
+        // Sisi TERKECIL, bukan lebar saja. Kalau kotaknya sempat tidak
+        // persegi — pernah terjadi saat orb tergencet di layar pendek —
+        // memakai lebar membuat buffer digambar jauh lebih besar dari
+        // kotaknya, dan partikelnya terlihat terlepas melayang di luar
+        // cincin.
+        const s = Math.min(kanvas.clientWidth, kanvas.clientHeight) || 300;
         if (s < 1) return;
         mesin.setSize(s, s, false);
         kamera.aspect = 1;
