@@ -182,10 +182,22 @@ class Telinga:
         self._masuk: asyncio.Queue[str] = asyncio.Queue()
         self._izin: dict[str, asyncio.Future] = {}
         self._nomor_izin = 0
+        self._sesi = 0
 
     @property
     def terhubung(self) -> bool:
         return self._klien is not None
+
+    @property
+    def sesi_klien(self) -> int:
+        """Bertambah tiap kali ada halaman baru tersambung.
+
+        `terhubung` saja tidak cukup untuk mengenali halaman baru: pemanggil
+        yang menjajakinya berkala akan melewatkan muat-ulang yang lebih cepat
+        dari jarak penjajakannya, lalu mengira halamannya itu-itu saja. Nomor
+        ini berubah walau jedanya nol.
+        """
+        return self._sesi
 
     @property
     def alamat_halaman(self) -> str:
@@ -223,6 +235,7 @@ class Telinga:
 
     async def _tangani(self, ws):
         self._klien = ws
+        self._sesi += 1
         try:
             async for pesan in ws:
                 try:

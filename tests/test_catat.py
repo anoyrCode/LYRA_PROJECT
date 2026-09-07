@@ -49,6 +49,15 @@ def test_pisahkan_menerima_beberapa_penanda():
     assert [j for j, _ in perintah] == ["tugas", "agenda"]
 
 
+def test_pisahkan_tidak_peka_huruf_besar_kecil():
+    """Model tidak selalu menyalin penanda persis seperti yang diajarkan.
+    Kalau [Catat agenda] tidak dikenali, permintaan pengguna hilang tanpa
+    tersimpan — dan yang tersisa cuma penanda mentah di layar."""
+    for penanda in ("[CATAT agenda]", "[catat agenda]", "[Catat Agenda]"):
+        _, perintah = catat.pisahkan(f"{penanda} - 2026-09-08 09:00 Rapat")
+        assert perintah == [("agenda", "- 2026-09-08 09:00 Rapat")], penanda
+
+
 def test_pisahkan_penanda_tanpa_isi_diabaikan():
     _, perintah = catat.pisahkan("[CATAT agenda]")
     assert perintah == []

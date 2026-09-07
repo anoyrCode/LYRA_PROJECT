@@ -23,6 +23,39 @@ async def test_belum_ada_klien_maka_tidak_terhubung():
         await t.tutup()
 
 
+async def test_sesi_klien_bertambah_tiap_sambungan_baru():
+    """Halaman yang tersambung ulang harus bisa dibedakan dari halaman yang
+    itu-itu saja.
+
+    main.py menyapa halaman baru — mengirim panel AI, Brief, agenda, tugas,
+    dan kejadian — dan dulu ia mendeteksinya dengan menjajaki `terhubung`
+    sekali per detik. Muat ulang yang lebih cepat dari itu tidak pernah
+    terlihat: penjajakan membaca True di kedua sisi jeda, halaman baru tidak
+    pernah disapa, dan seluruh kolom kanan tetap kosong sampai perintah
+    berikutnya. Direproduksi 2026-09-07 dengan jeda 50 ms.
+    """
+    t = Telinga(port=PORT + 20, bahasa="id-ID")
+    await t.mulai()
+    try:
+        assert t.sesi_klien == 0
+
+        async with connect(f"ws://127.0.0.1:{PORT + 20}"):
+            await asyncio.sleep(0.1)
+            pertama = t.sesi_klien
+            assert pertama == 1
+
+        # Jeda jauh lebih pendek dari penjajakan satu detik di main.py.
+        await asyncio.sleep(0.05)
+
+        async with connect(f"ws://127.0.0.1:{PORT + 20}"):
+            await asyncio.sleep(0.1)
+            assert t.sesi_klien != pertama, (
+                "sambungan baru harus bisa dibedakan walau jedanya sangat "
+                "pendek")
+    finally:
+        await t.tutup()
+
+
 async def test_menerima_teks_dari_klien():
     t = Telinga(port=PORT + 1, bahasa="id-ID")
     await t.mulai()

@@ -23,7 +23,12 @@ from lyra.agenda import path_berkas_agenda
 from lyra.tugas import path_berkas_tugas
 
 # "[CATAT agenda] - 2026-09-08 14:30 Rapat tim"
-_PENANDA = re.compile(r"^\[CATAT\s+(\w+)\]\s*(.*)$")
+#
+# IGNORECASE dengan sengaja: model tidak selalu menyalin penanda persis
+# seperti yang diajarkan, dan penanda yang tidak dikenali berarti permintaan
+# "catat ini" hilang tanpa tersimpan — sementara penggunanya sudah terlanjur
+# mendengar jawaban bahwa sudah dicatat.
+_PENANDA = re.compile(r"^\[CATAT\s+(\w+)\]\s*(.*)$", re.IGNORECASE)
 
 # Hanya dua jenis ini yang punya berkas tujuan. Apa pun di luar ini ditolak —
 # bukan ditebak maksudnya.

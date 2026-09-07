@@ -302,10 +302,17 @@ async def jalankan() -> None:
 
     # Halaman baru terhubung setelah pengguna membukanya; kirim keterangan
     # kaki sekali di awal dan tiap kali tersambung ulang.
+    #
+    # Yang dijajaki adalah NOMOR SESI, bukan `terhubung`. Boolean gagal untuk
+    # muat ulang yang lebih cepat dari jarak penjajakan ini: penjajakannya
+    # membaca True di kedua sisi jeda, halaman baru tidak pernah dianggap
+    # baru, dan seluruh kolom kanan tetap kosong sampai perintah berikutnya.
+    # Direproduksi 2026-09-07 dengan jeda 50 ms.
     async def sapa_halaman():
-        pernah = False
+        disapa = -1
         while True:
-            if telinga.terhubung and not pernah:
+            if telinga.terhubung and telinga.sesi_klien != disapa:
+                disapa = telinga.sesi_klien
                 await tampilan.set_kaki(
                     f"{konfig.proyek_aktif.name} · {konfig.model} · {tombol}"
                 )
@@ -316,9 +323,6 @@ async def jalankan() -> None:
                 # panel Aktivitas terlihat kosong padahal sesinya berjalan.
                 await tampilan.set_kejadian(catatan)
                 await _segarkan_ringkasan(tampilan, konfig, otak, mulai_proses)
-                pernah = True
-            elif not telinga.terhubung:
-                pernah = False
             await asyncio.sleep(1)
 
     async def kumpulkan_metrik():
