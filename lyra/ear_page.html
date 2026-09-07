@@ -610,6 +610,32 @@
      jadi lebarnya kira-kira dua menit terakhir. */
   .sistem-grafik { width: 100%; height: 46px; margin-top: 14px; display: block; }
 
+  /* ---------- aktivitas & notifikasi ---------- */
+
+  .kejadian {
+    display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px;
+  }
+  .kejadian-titik {
+    width: 6px; height: 6px; border-radius: 50%; flex: none;
+    transform: translateY(-1px);
+  }
+  .t-info       { background: var(--biru); }
+  .t-sukses     { background: var(--hijau); }
+  .t-peringatan { background: var(--kuning); }
+  .kejadian-jam {
+    font-family: var(--mono); font-size: 10px; color: var(--samar);
+    width: 32px; flex: none;
+  }
+  .kejadian-teks {
+    font-size: 12px; color: var(--redup); line-height: 1.4;
+    min-width: 0; overflow-wrap: anywhere;
+  }
+  .kejadian-kosong { font-size: 12px; color: var(--samar); }
+  .lencana {
+    font-size: 9px; color: var(--samar); letter-spacing: .1em;
+    margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--tepi);
+  }
+
   /* ---------- bilah atas ---------- */
 
   .hud-pengguna { display: flex; align-items: center; gap: 9px; }
@@ -756,7 +782,10 @@
       <div class="tugas-judul" id="tugasJudul"></div>
       <div id="tugasDaftar"></div>
     </div>
-    <div class="kartu-panel" id="panelAktivitas" hidden></div>
+    <div class="kartu-panel" id="panelAktivitas" hidden>
+      <div class="kartu-judul"><span>Aktivitas Terakhir</span></div>
+      <div id="daftarAktivitas"></div>
+    </div>
   </div>
 
   <div class="kolom" id="kolomTengah">
@@ -849,7 +878,11 @@
   <div class="kolom" id="kolomKanan">
     <div class="kartu-panel" id="panelAi" hidden></div>
     <div class="kartu-panel" id="panelAgenda" hidden></div>
-    <div class="kartu-panel" id="panelNotifikasi" hidden></div>
+    <div class="kartu-panel" id="panelNotifikasi" hidden>
+      <div class="kartu-judul"><span>Notifikasi</span></div>
+      <div id="daftarNotifikasi"></div>
+      <div class="lencana" id="belumDibaca" hidden></div>
+    </div>
   </div>
 
   <div class="bilah">
@@ -1003,6 +1036,51 @@
     grafikGaris.setAttribute('points', riwayatCpu.map((v, i) =>
       `${(i * langkah).toFixed(1)},${(46 - (v / 100) * 44).toFixed(1)}`
     ).join(' '));
+  }
+
+  /* ---------- aktivitas & notifikasi ---------- */
+  function barisKejadian(k) {
+    const b = document.createElement('div');
+    b.className = 'kejadian';
+
+    const titik = document.createElement('span');
+    titik.className = 'kejadian-titik t-' + k.tingkat;
+
+    const jam = document.createElement('span');
+    jam.className = 'kejadian-jam';
+    jam.textContent = k.jam;
+
+    const teks = document.createElement('span');
+    teks.className = 'kejadian-teks';
+    /* textContent, bukan innerHTML: isinya berasal dari perintah pengguna
+       dan jawaban model, dua-duanya bukan sumber yang boleh dipercaya
+       menulis markup. */
+    teks.textContent = k.teks;
+
+    b.append(titik, jam, teks);
+    return b;
+  }
+
+  function daftarKe(wadah, panel, daftar, kosong) {
+    const el = document.getElementById(wadah);
+    if (daftar.length === 0) {
+      const p = document.createElement('div');
+      p.className = 'kejadian-kosong';
+      p.textContent = kosong;
+      el.replaceChildren(p);
+    } else {
+      el.replaceChildren(...daftar.map(barisKejadian));
+    }
+    document.getElementById(panel).hidden = false;
+  }
+
+  function gambarKejadian(d) {
+    daftarKe('daftarAktivitas', 'panelAktivitas', d.kejadian,
+             'Belum ada aktivitas.');
+    daftarKe('daftarNotifikasi', 'panelNotifikasi', d.notifikasi,
+             'Tidak ada notifikasi.');
+    belumDibaca.hidden = d.belum_dibaca === 0;
+    belumDibaca.textContent = d.belum_dibaca + ' belum dibaca';
   }
 
   /* ---------- jam HUD ---------- */
@@ -1341,6 +1419,7 @@
       if (d.jawaban) selesaikan(d.jawaban);
       if (d.tugas !== undefined) gambarTugas(d.tugas);
       if (d.sistem) gambarSistem(d.sistem);
+      if (d.kejadian) gambarKejadian(d);
       if (d.detail !== undefined) detailEl.textContent = d.detail;
       if (d.kaki)    kakiEl.textContent = d.kaki;
     };

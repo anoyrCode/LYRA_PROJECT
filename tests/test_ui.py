@@ -1,5 +1,6 @@
-from datetime import date
+from datetime import date, datetime
 
+from lyra.kejadian import Catatan
 from lyra.sistem import Metrik
 from lyra.tugas import Tugas
 from lyra.ui import Tampilan, potong
@@ -97,6 +98,24 @@ async def test_sistem_mengirim_teks_dan_nilai():
     assert kirim["ram_teks"] == "7.5 GB / 12.0 GB"
     assert kirim["disk"] == "60%"
     assert kirim["disk_teks"] == "287.7 GB / 475.4 GB"
+
+
+async def test_kejadian_mengirim_dua_tapisan_dan_hitungan():
+    """Dikirim bersama, bukan dua pesan terpisah, supaya kedua panel tidak
+    pernah menampilkan keadaan yang berbeda satu sama lain."""
+    c = Catatan()
+    c.tambah("info", "perintah didengar", datetime(2026, 9, 7, 13, 42))
+    c.tambah("peringatan", "izin ditolak", datetime(2026, 9, 7, 13, 49))
+
+    t = TelingaPalsu()
+    await Tampilan(t).set_kejadian(c)
+
+    kirim = t.terkirim[-1]
+    assert kirim["belum_dibaca"] == 1
+    assert kirim["kejadian"][0] == {
+        "jam": "13:49", "tingkat": "peringatan", "teks": "izin ditolak"}
+    assert len(kirim["kejadian"]) == 2
+    assert len(kirim["notifikasi"]) == 1
 
 
 async def test_sistem_tanpa_baterai_bergaris_bukan_nol():

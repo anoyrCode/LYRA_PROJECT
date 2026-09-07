@@ -84,6 +84,23 @@ class Tampilan:
             for t in daftar
         ]})
 
+    async def set_kejadian(self, catatan) -> None:
+        """Kirim kedua tapisan sekaligus.
+
+        Dikirim bersama, bukan dua pesan terpisah, supaya kedua panel tidak
+        pernah menampilkan keadaan yang berbeda satu sama lain.
+        """
+        def polos(daftar):
+            return [{"jam": k.waktu.strftime("%H:%M"),
+                     "tingkat": k.tingkat,
+                     "teks": k.teks} for k in daftar]
+
+        await self.telinga.kirim({
+            "kejadian": polos(catatan.semua()),
+            "notifikasi": polos(catatan.notifikasi()),
+            "belum_dibaca": catatan.belum_dibaca,
+        })
+
     async def set_sistem(self, m: sistem.Metrik) -> None:
         """Kirim metrik mesin ke halaman.
 

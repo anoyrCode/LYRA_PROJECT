@@ -6,12 +6,12 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from lyra import sistem, tugas
+from lyra import kejadian, sistem, tugas
 from lyra.agent import Otak
 from lyra.config import muat, periksa_api_key
 from lyra.ear import PortTerpakai, Telinga
 from lyra.hotkey import Pendengar
-from lyra.ui import Tampilan
+from lyra.ui import Tampilan, potong
 
 AKAR = Path(__file__).resolve().parent.parent
 BERKAS_KONFIG = AKAR / "config" / "lyra.toml"
@@ -64,13 +64,19 @@ async def _segarkan_tugas(tampilan, konfig) -> None:
     await tampilan.set_tugas(daftar)
 
 
-async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
+async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
+                       catatan=None) -> None:
     """Kerjakan satu perintah lalu jawab.
 
     Menerima teks yang sudah terdengar, dari jalur mana pun — hotkey maupun
     tombol di halaman. Tidak boleh melempar keluar: apa pun yang gagal,
     LYRA harus kembali menunggu pemicu berikutnya.
+
+    `catatan` boleh kosong: catatan sekali pakai membuat pencatatan di bawah
+    tidak perlu dibungkus pemeriksaan None di setiap titik.
     """
+    catatan = catatan if catatan is not None else kejadian.Catatan()
+
     if not teks.strip():
         await tampilan.set_status("tidak terdengar", "diam")
         await ucap("Tidak terdengar.", konfig.suara)
@@ -79,6 +85,8 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
     await tampilan.set_dengar(teks)
     await tampilan.set_status("mengerjakan", "kerja")
     _catat(f"DENGAR: {teks}")
+    catatan.tambah("info", f"Perintah: {potong(teks, 58)}")
+    await tampilan.set_kejadian(catatan)
 
     try:
         hasil = await otak.jalankan(
@@ -90,6 +98,8 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
         await tampilan.set_status("terlalu lama", "gagal")
         await ucap("Perintahnya terlalu lama, saya hentikan.", konfig.suara)
         _catat("GAGAL: batas waktu habis")
+        catatan.tambah("peringatan", "Dihentikan: terlalu lama")
+        await tampilan.set_kejadian(catatan)
         await _segarkan_tugas(tampilan, konfig)
         return
     except Exception as e:
@@ -97,6 +107,8 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
         await tampilan.set_detail(repr(e))
         await ucap("Ada yang gagal, detailnya di layar.", konfig.suara)
         _catat(f"GAGAL: {e!r}")
+        catatan.tambah("peringatan", f"Gagal: {type(e).__name__}")
+        await tampilan.set_kejadian(catatan)
         await _segarkan_tugas(tampilan, konfig)
         return
 
@@ -104,6 +116,8 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str) -> None:
     await tampilan.set_detail(hasil.detail or "(tidak ada detail)")
     await tampilan.set_status("siap", "diam")
     _catat(f"HASIL: {hasil.ringkasan}")
+    catatan.tambah("sukses", potong(hasil.ringkasan, 58))
+    await tampilan.set_kejadian(catatan)
     await ucap(hasil.ringkasan, konfig.suara)
     await _segarkan_tugas(tampilan, konfig)
 
@@ -179,6 +193,10 @@ async def jalankan() -> None:
                 )
                 await tampilan.set_status("siap", "diam")
                 await _segarkan_tugas(tampilan, konfig)
+                # Halaman yang baru tersambung tidak tahu apa-apa soal
+                # kejadian sebelumnya. Tanpa ini, memuat ulang tab membuat
+                # panel Aktivitas terlihat kosong padahal sesinya berjalan.
+                await tampilan.set_kejadian(catatan)
                 pernah = True
             elif not telinga.terhubung:
                 pernah = False
@@ -203,6 +221,11 @@ async def jalankan() -> None:
                 pass
             await asyncio.sleep(2)
 
+    # Satu catatan untuk seluruh umur proses: panel Aktivitas dan Notifikasi
+    # menampilkan sesi ini, bukan satu perintah terakhir. Dibuat sebelum
+    # task-nya dijalankan — sapa_halaman() memakainya.
+    catatan = kejadian.Catatan()
+
     pengumpul = asyncio.create_task(kumpulkan_metrik())
     penyapa = asyncio.create_task(sapa_halaman())
 
@@ -217,7 +240,9 @@ async def jalankan() -> None:
             if sesi_kedaluwarsa(terakhir, konfig.menit_kedaluwarsa, sekarang):
                 await otak.mulai_baru()
                 _catat("SESI: konteks dibuang karena kedaluwarsa")
-            await satu_putaran(otak, tampilan, konfig, tampilan.ucapkan, teks)
+                catatan.tambah("info", "Konteks dibuang: sesi kedaluwarsa")
+            await satu_putaran(otak, tampilan, konfig, tampilan.ucapkan, teks,
+                               catatan)
             terakhir = loop.time()
     finally:
         pengumpul.cancel()

@@ -46,6 +46,7 @@ class TampilanPalsu:
         self.ucapan, self.jawaban, self.detail, self.kaki = [], [], [], []
         self.tumbuh, self.berpikir = [], []
         self.tugas = []
+        self.kejadian = []
 
     async def set_status(self, t, keadaan="diam"):
         self.status.append(t)
@@ -58,6 +59,7 @@ class TampilanPalsu:
     async def set_detail(self, t): self.detail.append(t)
     async def set_kaki(self, t): self.kaki.append(t)
     async def set_tugas(self, daftar): self.tugas.append(daftar)
+    async def set_kejadian(self, catatan): self.kejadian.append(catatan)
 
 
 class Konfig:
