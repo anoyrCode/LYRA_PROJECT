@@ -559,6 +559,57 @@
     display: flex; justify-content: space-between; align-items: center;
   }
 
+  /* ---------- panel status sistem ---------- */
+
+  .metrik { display: flex; align-items: center; gap: 11px; margin-bottom: 12px; }
+  .metrik-nama {
+    font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--redup); width: 56px; flex: none;
+  }
+  .metrik-jalur {
+    flex: 1; height: 3px; background: var(--tepi); border-radius: 2px;
+    overflow: hidden;
+  }
+  .metrik-isi {
+    display: block; height: 100%; width: 0;
+    background: var(--cyan); border-radius: 2px;
+    transition: width .4s ease;
+  }
+  .metrik-angka {
+    font-family: var(--mono); font-size: 12px; color: var(--tulang);
+    width: 40px; text-align: right; flex: none;
+  }
+  .metrik-ket {
+    font-size: 9px; color: var(--samar);
+    margin: -7px 0 12px 85px; letter-spacing: .04em;
+  }
+  .metrik-ikon {
+    width: 15px; height: 15px; flex: none;
+    color: var(--redup); opacity: .8;
+  }
+
+  .sistem-pisah {
+    border-top: 1px solid var(--tepi);
+    margin: 16px 0 13px;
+  }
+  .sistem-nilai {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 11px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--hijau);
+  }
+  .sistem-nilai.perhatian { color: var(--kuning); }
+  .sistem-nilai .lampu-kecil {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: currentColor; flex: none;
+  }
+  .sistem-ket {
+    font-size: 11px; color: var(--redup);
+    margin-top: 5px; letter-spacing: .02em; text-transform: none;
+  }
+  /* Riwayat CPU. Data sungguhan — tiap pembacaan 2 detik menambah satu titik,
+     jadi lebarnya kira-kira dua menit terakhir. */
+  .sistem-grafik { width: 100%; height: 46px; margin-top: 14px; display: block; }
+
   /* ---------- bilah atas ---------- */
 
   .hud-pengguna { display: flex; align-items: center; gap: 9px; }
@@ -637,7 +688,70 @@
   </div>
 
   <div class="kolom" id="kolomKiri">
-    <div class="kartu-panel" id="panelSistem" hidden></div>
+    <div class="kartu-panel" id="panelSistem" hidden>
+      <div class="kartu-judul"><span>Status Sistem</span></div>
+
+      <div class="metrik">
+        <svg class="metrik-ikon" viewBox="0 0 16 16" fill="none"
+             stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+          <rect x="4.5" y="4.5" width="7" height="7" rx="1"/>
+          <path d="M6.5 2v2.5M9.5 2v2.5M6.5 11.5V14M9.5 11.5V14
+                   M2 6.5h2.5M2 9.5h2.5M11.5 6.5H14M11.5 9.5H14"/>
+        </svg>
+        <span class="metrik-nama">CPU</span>
+        <span class="metrik-jalur"><i class="metrik-isi" id="barCpu"></i></span>
+        <span class="metrik-angka" id="angkaCpu">—</span>
+      </div>
+
+      <div class="metrik">
+        <svg class="metrik-ikon" viewBox="0 0 16 16" fill="none"
+             stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+          <rect x="2" y="5" width="12" height="6.5" rx="1"/>
+          <path d="M5 11.5V14M11 11.5V14M4.8 7v2.5M8 7v2.5M11.2 7v2.5"/>
+        </svg>
+        <span class="metrik-nama">RAM</span>
+        <span class="metrik-jalur"><i class="metrik-isi" id="barRam"></i></span>
+        <span class="metrik-angka" id="angkaRam">—</span>
+      </div>
+      <div class="metrik-ket" id="ketRam"></div>
+
+      <div class="metrik">
+        <svg class="metrik-ikon" viewBox="0 0 16 16" fill="none"
+             stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+          <circle cx="8" cy="8" r="6"/>
+          <circle cx="8" cy="8" r="1.6"/>
+          <path d="M12.2 12.2 9.3 9.3"/>
+        </svg>
+        <span class="metrik-nama">Disk</span>
+        <span class="metrik-jalur"><i class="metrik-isi" id="barDisk"></i></span>
+        <span class="metrik-angka" id="angkaDisk">—</span>
+      </div>
+      <div class="metrik-ket" id="ketDisk"></div>
+
+      <div class="metrik">
+        <svg class="metrik-ikon" viewBox="0 0 16 16" fill="none"
+             stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+          <rect x="1.5" y="5" width="11" height="6" rx="1.4"/>
+          <path d="M14.2 7v2"/>
+        </svg>
+        <span class="metrik-nama">Baterai</span>
+        <span class="metrik-jalur"><i class="metrik-isi" id="barBat"></i></span>
+        <span class="metrik-angka" id="angkaBat">—</span>
+      </div>
+
+      <div class="sistem-pisah"></div>
+      <div class="kartu-judul"><span>Status</span></div>
+      <div class="sistem-nilai" id="sistemNilai">
+        <span class="lampu-kecil"></span><span id="sistemTeks">—</span>
+      </div>
+      <div class="sistem-ket" id="sistemKet"></div>
+
+      <svg class="sistem-grafik" id="grafikCpu" viewBox="0 0 200 46"
+           preserveAspectRatio="none" aria-hidden="true">
+        <polyline id="grafikGaris" fill="none" stroke="var(--cyan)"
+                  stroke-width="1" stroke-opacity=".75" points=""/>
+      </svg>
+    </div>
     <div class="tugas-panel" id="tugasPanel" hidden>
       <div class="tugas-judul" id="tugasJudul"></div>
       <div id="tugasDaftar"></div>
@@ -828,6 +942,67 @@
   }
   function berhentiJam() {
     clearInterval(jamTimer); jamTimer = null;
+  }
+
+  /* ---------- panel status sistem ---------- */
+  /* Menyentuh node teks yang sudah ada, tidak membangun ulang HTML kartu.
+     Kartu yang dibangun ulang tiap 2 detik membuat teksnya tidak bisa
+     diseleksi dan memaksa layout ulang terus-menerus. */
+  function gambarSistem(s) {
+    panelSistem.hidden = false;
+
+    const isi = (bar, angka, teks, nilai) => {
+      document.getElementById(angka).textContent = teks;
+      /* null berarti nilainya tidak diketahui — mesin desktop tanpa baterai,
+         misalnya. Bar-nya dikosongkan, bukan digambar nol: nol adalah
+         pengukuran, kosong adalah ketidaktahuan. */
+      document.getElementById(bar).style.width =
+        (nilai === null || nilai === undefined) ? '0%' : nilai + '%';
+    };
+
+    isi('barCpu',  'angkaCpu',  s.cpu,     s.cpu_nilai);
+    isi('barRam',  'angkaRam',  s.ram,     s.ram_nilai);
+    isi('barDisk', 'angkaDisk', s.disk,    s.disk_nilai);
+    isi('barBat',  'angkaBat',  s.baterai, s.baterai_nilai);
+    ketRam.textContent = s.ram_teks;
+    ketDisk.textContent = s.disk_teks;
+
+    ringkasKeadaan(s);
+    catatRiwayat(s.cpu_nilai);
+  }
+
+  /* Blok "NOMINAL" di mockup tidak punya sumber data di sana — angkanya
+     karangan. Di sini ia dihitung dari metrik yang barusan dibaca, jadi
+     kalimatnya menyebutkan apa yang sebenarnya sedang tinggi. */
+  const AMBANG = 90;
+  function ringkasKeadaan(s) {
+    const tinggi = [];
+    if (s.cpu_nilai  >= AMBANG) tinggi.push('CPU');
+    if (s.ram_nilai  >= AMBANG) tinggi.push('memori');
+    if (s.disk_nilai >= AMBANG) tinggi.push('disk');
+
+    sistemNilai.classList.toggle('perhatian', tinggi.length > 0);
+    sistemTeks.textContent = tinggi.length ? 'perhatian' : 'nominal';
+    sistemKet.textContent = tinggi.length
+      ? `Pemakaian ${tinggi.join(' dan ')} tinggi.`
+      : 'Semua sistem berjalan normal.';
+  }
+
+  /* Sparkline riwayat CPU. Satu titik per pembacaan (2 detik), jadi lebarnya
+     kira-kira dua menit terakhir. Disimpan di halaman saja — ini keterangan
+     sekilas, bukan data yang perlu bertahan. */
+  const RIWAYAT_MAKS = 60;
+  const riwayatCpu = [];
+  function catatRiwayat(nilai) {
+    if (nilai === null || nilai === undefined) return;
+    riwayatCpu.push(nilai);
+    if (riwayatCpu.length > RIWAYAT_MAKS) riwayatCpu.shift();
+    if (riwayatCpu.length < 2) return;
+
+    const langkah = 200 / (RIWAYAT_MAKS - 1);
+    grafikGaris.setAttribute('points', riwayatCpu.map((v, i) =>
+      `${(i * langkah).toFixed(1)},${(46 - (v / 100) * 44).toFixed(1)}`
+    ).join(' '));
   }
 
   /* ---------- jam HUD ---------- */
@@ -1165,6 +1340,7 @@
       if (d.tumbuh !== undefined) tumbuhkan(d.tumbuh);
       if (d.jawaban) selesaikan(d.jawaban);
       if (d.tugas !== undefined) gambarTugas(d.tugas);
+      if (d.sistem) gambarSistem(d.sistem);
       if (d.detail !== undefined) detailEl.textContent = d.detail;
       if (d.kaki)    kakiEl.textContent = d.kaki;
     };
