@@ -35,3 +35,6 @@ daftar = ["C:/Users/ASUS/JARVIS"]
 
 [lyra]
 vault = "C:/Users/ASUS/Documents/LYRA"
+# Dipakai untuk sapaan di dashboard. Kosongkan kalau tidak mau disapa
+# dengan nama — sapaannya tetap utuh, bukan koma menggantung.
+nama = "Daiyan"

@@ -111,6 +111,35 @@ def test_simpan_mempertahankan_vault(tmp_path):
     assert muat(p).vault == Path("C:/Users/ASUS/Documents/LYRA")
 
 
+def test_nama_terbaca_dari_setelan(tmp_path):
+    p = tmp_path / "dengan-nama.toml"
+    p.write_text(ISI + '\n[lyra]\nnama = "Daiyan"\n', encoding="utf-8")
+    assert muat(p).nama == "Daiyan"
+
+
+def test_nama_kosong_kalau_tidak_diatur(berkas):
+    """Tanpa nama, sapaannya tetap utuh — tanpa koma menggantung."""
+    assert muat(berkas).nama == ""
+
+
+def test_simpan_mempertahankan_nama(tmp_path):
+    """Sama seperti vault: _simpan() menulis ulang seluruh berkas dari field
+    dataclass, jadi setelan yang lupa ditambahkan ke sana lenyap diam-diam
+    begitu pengguna mengganti project."""
+    p = tmp_path / "dengan-nama.toml"
+    p.write_text(ISI + '\n[lyra]\nnama = "Daiyan"\n'
+                 'vault = "C:/Users/ASUS/Documents/LYRA"\n', encoding="utf-8")
+    k = muat(p)
+    baru = tmp_path / "proyek-lain"
+    baru.mkdir()
+
+    k.set_proyek_aktif(baru)
+
+    lagi = muat(p)
+    assert lagi.nama == "Daiyan"
+    assert lagi.vault == Path("C:/Users/ASUS/Documents/LYRA")
+
+
 def test_api_key_terpasang_memberi_peringatan(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-contoh")
     assert periksa_api_key() is not None

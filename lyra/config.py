@@ -25,6 +25,9 @@ class Konfigurasi:
     watak: str = ""
     berkas_watak: Path | None = None
     vault: Path | None = None
+    # Nama pengguna untuk sapaan di dashboard. Kosong berarti sapaan tanpa
+    # nama — bukan nama bawaan yang salah.
+    nama: str = ""
 
     def set_proyek_aktif(self, path: Path) -> None:
         """Ganti proyek aktif dan simpan ke berkas konfigurasi."""
@@ -37,8 +40,17 @@ class Konfigurasi:
     def _simpan(self) -> None:
         # Ditulis manual karena pustaka standar tidak bisa menulis TOML.
         daftar = ", ".join(f'"{p.as_posix()}"' for p in self.daftar_proyek)
-        lyra = (f'\n[lyra]\nvault = "{self.vault.as_posix()}"\n'
-                if self.vault else "")
+
+        # PERHATIAN: blok ini menulis ulang SELURUH berkas dari field
+        # dataclass. Setelan [lyra] yang baru HARUS ditambahkan di sini juga,
+        # bukan cuma di muat() — kalau tidak, ia lenyap diam-diam begitu
+        # pengguna mengganti project aktif.
+        baris_lyra = []
+        if self.vault:
+            baris_lyra.append(f'vault = "{self.vault.as_posix()}"')
+        if self.nama:
+            baris_lyra.append(f'nama = "{self.nama}"')
+        lyra = "\n[lyra]\n" + "\n".join(baris_lyra) + "\n" if baris_lyra else ""
         isi = f"""[hotkey]
 kombinasi = "{self.kombinasi}"
 
@@ -99,6 +111,7 @@ def muat(path: Path) -> Konfigurasi:
         daftar_proyek=[Path(p) for p in data["proyek"]["daftar"]],
         vault=(Path(data["lyra"]["vault"])
                if "lyra" in data and "vault" in data["lyra"] else None),
+        nama=data.get("lyra", {}).get("nama", ""),
     )
 
 
