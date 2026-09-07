@@ -612,6 +612,85 @@
 
   /* ---------- aktivitas & notifikasi ---------- */
 
+  /* ---------- AI status ---------- */
+
+  #panelAi { position: relative; overflow: hidden; }
+  .ai-baris {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 12px; margin-bottom: 12px; position: relative; z-index: 1;
+  }
+  .ai-baris > span {
+    font-size: 9px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--samar); flex: none;
+  }
+  .ai-baris > b {
+    font-size: 13px; color: var(--tulang); font-weight: 400;
+    text-align: right; min-width: 0; overflow-wrap: anywhere;
+  }
+  /* Ilustrasi kepala di mockup adalah gambar hasil generate. Digambar ulang
+     sebagai SVG supaya tetap tajam, ikut tema, dan tidak menambah berkas
+     raster ke repo. */
+  /* Digeser keluar tepi kanan supaya tidak menabrak nilai di baris AI —
+     nilainya rata kanan dan yang terpanjang ("Aktif · 12 menit") mencapai
+     hampir setengah lebar kartu. */
+  .ai-kepala {
+    position: absolute; right: -34px; bottom: -18px; width: 150px;
+    opacity: .3; pointer-events: none; z-index: 0;
+  }
+  /* Latar sewarna kartu supaya nilainya tetap terbaca kalau tetap bersinggungan
+     dengan ilustrasi di belakangnya. */
+  .ai-baris > b { background: var(--kartu); }
+  .ai-nyala { color: var(--hijau); letter-spacing: .16em; font-size: 9px; }
+
+  /* ---------- LYRA brief ---------- */
+
+  .brief-sapaan {
+    font-family: var(--serif); font-size: 23px; color: var(--emas);
+    margin-bottom: 6px; line-height: 1.25;
+  }
+  .brief-kalimat { font-size: 13px; color: var(--redup); margin-bottom: 16px; }
+  .brief-angka { display: flex; gap: 11px; }
+  .brief-kotak {
+    flex: 1; border: 1px solid var(--tepi); border-radius: 8px;
+    padding: 11px 0; text-align: center;
+  }
+  .brief-kotak b {
+    display: block; font-size: 21px; color: var(--tulang); font-weight: 400;
+    line-height: 1.2;
+  }
+  .brief-kotak span {
+    font-size: 8px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--samar);
+  }
+
+  /* LYRA Brief dan aliran percakapan menempati ruang yang sama, dan memang
+     tidak pernah dibutuhkan bersamaan: Brief adalah keadaan "belum ada apa-
+     apa" — itu sebabnya mockup tidak menggambar area percakapan sama sekali.
+     Begitu ada giliran pertama, Brief mundur dan percakapan yang mengambil
+     tempatnya. Chip saran tetap ada: ia jalan masuk perintah, bukan hiasan
+     keadaan kosong. */
+  #akar:not(.ada-isi) .isi { display: none; }
+  .ada-isi #panelBrief { display: none; }
+
+  /* ---------- chip saran ---------- */
+
+  #chipSaran { text-align: center; }
+  .chip-judul {
+    font-size: 9px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--samar); margin-bottom: 10px;
+  }
+  .chip-baris {
+    display: flex; gap: 9px; flex-wrap: wrap; justify-content: center;
+  }
+  .chip {
+    background: var(--kartu); border: 1px solid var(--tepi);
+    color: var(--redup); border-radius: 20px; padding: 8px 15px;
+    font-family: inherit; font-size: 12px; cursor: pointer;
+    transition: border-color .2s, color .2s;
+  }
+  .chip:hover:not(:disabled) { border-color: var(--cyan); color: var(--tulang); }
+  .chip:disabled { opacity: .45; cursor: default; }
+
   /* ---------- agenda berikutnya ---------- */
 
   .agenda-garis {
@@ -899,13 +978,64 @@
     </details>
   </div>
 
-  <div class="kartu-panel" id="panelBrief" hidden></div>
-  <div id="chipSaran" hidden></div>
+  <div class="kartu-panel" id="panelBrief" hidden>
+    <div class="kartu-judul">
+      <span>LYRA Brief</span><span id="briefJam"></span>
+    </div>
+    <div class="brief-sapaan" id="briefSapaan"></div>
+    <div class="brief-kalimat" id="briefKalimat"></div>
+    <div class="brief-angka">
+      <div class="brief-kotak">
+        <b id="briefTugas">0</b><span>Tugas Aktif</span>
+      </div>
+      <div class="brief-kotak">
+        <b id="briefAgenda">0</b><span>Agenda</span>
+      </div>
+      <div class="brief-kotak">
+        <b id="briefNotif">0</b><span>Notifikasi</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="chipSaran" hidden>
+    <div class="chip-judul">Coba ucapkan</div>
+    <div class="chip-baris">
+      <button class="chip">Apa agenda saya berikutnya?</button>
+      <button class="chip">Tugas apa yang belum selesai?</button>
+      <button class="chip">Berapa berkas python di proyek ini?</button>
+    </div>
+  </div>
 
   </div><!-- /kolomTengah -->
 
   <div class="kolom" id="kolomKanan">
-    <div class="kartu-panel" id="panelAi" hidden></div>
+    <div class="kartu-panel" id="panelAi" hidden>
+      <div class="kartu-judul">
+        <span>AI Status</span><span class="ai-nyala">&#9679; Online</span>
+      </div>
+      <div class="ai-baris"><span>Model</span><b id="aiModel">—</b></div>
+      <div class="ai-baris"><span>Mode</span><b id="aiMode">—</b></div>
+      <div class="ai-baris"><span>Memori</span><b id="aiMemori">—</b></div>
+      <div class="ai-baris"><span>Suara</span><b id="aiSuara">—</b></div>
+      <div class="ai-baris"><span>Latensi</span><b id="aiLatensi">—</b></div>
+
+      <svg class="ai-kepala" viewBox="0 0 120 120" fill="none"
+           aria-hidden="true">
+        <path d="M80 26c-14-9-32-3-39 12-4 9-2 17-8 24-3 4 1 7 4 8 1 6 0 10 3 14
+                 4 5 12 4 18 3l1 14"
+              stroke="var(--cyan)" stroke-width="1.1" stroke-opacity=".7"/>
+        <path d="M62 34c-8 2-13 9-13 17 0 9 6 14 6 22"
+              stroke="var(--cyan)" stroke-width=".8" stroke-opacity=".35"/>
+        <path d="M74 44c-6 1-9 6-8 12 1 5 6 7 6 12"
+              stroke="var(--cyan)" stroke-width=".8" stroke-opacity=".25"/>
+        <circle cx="80" cy="26" r="2" fill="var(--cyan)"/>
+        <circle cx="41" cy="38" r="1.5" fill="var(--cyan)" fill-opacity=".75"/>
+        <circle cx="37" cy="70" r="1.5" fill="var(--cyan)" fill-opacity=".75"/>
+        <circle cx="62" cy="34" r="1.5" fill="var(--cyan)" fill-opacity=".6"/>
+        <circle cx="74" cy="44" r="1.2" fill="var(--cyan)" fill-opacity=".5"/>
+        <circle cx="59" cy="93" r="2" fill="var(--cyan)"/>
+      </svg>
+    </div>
     <div class="kartu-panel" id="panelAgenda" hidden>
       <div class="kartu-judul">
         <span>Agenda Berikutnya</span><span id="agendaJam"></span>
@@ -1092,6 +1222,61 @@
     ).join(' '));
   }
 
+  /* ---------- AI status & brief ---------- */
+  function gambarAi(a) {
+    panelAi.hidden = false;
+    aiModel.textContent   = a.model;
+    aiMode.textContent    = a.mode;
+    aiMemori.textContent  = a.memori;
+    aiSuara.textContent   = a.suara;
+    aiLatensi.textContent = a.latensi;
+  }
+
+  function gambarBrief(b) {
+    panelBrief.hidden = false;
+    chipSaran.hidden = false;
+    briefSapaan.textContent  = b.sapaan;
+    briefKalimat.textContent = b.kalimat;
+    briefTugas.textContent   = b.tugas_aktif;
+    briefAgenda.textContent  = b.agenda;
+
+    /* Blok pengguna di bilah atas. Tanpa nama blok ini tetap tersembunyi —
+       lingkaran berisi huruf pertama dari nama kosong tidak berarti apa-apa. */
+    hudPengguna.hidden = !b.nama;
+    if (b.nama) {
+      const bulat = document.createElement('span');
+      bulat.className = 'hud-avatar';
+      bulat.textContent = b.nama[0].toUpperCase();
+      const teks = document.createElement('span');
+      teks.className = 'hud-nama';
+      teks.textContent = b.nama;
+      hudPengguna.replaceChildren(bulat, teks);
+    }
+  }
+
+  /* Chip mengirim kalimatnya sebagai perintah, persis seperti diucapkan.
+     Ini masukan, bukan aksi panel: yang terjadi sesudahnya tetap alur suara
+     biasa lewat Claude, termasuk dialog izin kalau perlu. */
+  chipSaran.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip || !ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ teks: chip.textContent }));
+    keadaan('kerja', 'mengerjakan');
+  });
+
+  /* Ikon setelan di mockup tidak jelas melakukan apa, dan tidak ada halaman
+     setelan di LYRA. Memasang ikon yang tidak berbuat apa-apa lebih buruk
+     daripada memberinya satu fungsi yang memang sering dibutuhkan —
+     mematikan suara saat sedang rapat. */
+  let suaraMati = false;
+  tombolSuara.addEventListener('click', () => {
+    suaraMati = !suaraMati;
+    tombolSuara.classList.toggle('mati', suaraMati);
+    const label = suaraMati ? 'Nyalakan suara' : 'Matikan suara';
+    tombolSuara.title = label;
+    tombolSuara.setAttribute('aria-label', label);
+  });
+
   /* ---------- agenda berikutnya ---------- */
   let agendaMulai = null;          /* Date agenda terdekat, atau null */
 
@@ -1167,6 +1352,7 @@
              'Tidak ada notifikasi.');
     belumDibaca.hidden = d.belum_dibaca === 0;
     belumDibaca.textContent = d.belum_dibaca + ' belum dibaca';
+    briefNotif.textContent = d.belum_dibaca;
   }
 
   /* ---------- jam HUD ---------- */
@@ -1447,6 +1633,10 @@
   let audioAktif = null;
 
   function bunyikan(dataUri) {
+    /* Dimatikan lewat ikon di pojok kanan atas. Audionya dibuang di sini,
+       bukan di Python: jawabannya tetap muncul di layar dan LYRA tetap
+       bekerja seperti biasa — yang hilang cuma suaranya. */
+    if (suaraMati) return;
     if (audioAktif) { audioAktif.pause(); audioAktif = null; }
     const a = new Audio(dataUri);
     audioAktif = a;
@@ -1507,6 +1697,8 @@
       if (d.sistem) gambarSistem(d.sistem);
       if (d.kejadian) gambarKejadian(d);
       if (d.agenda !== undefined) gambarAgenda(d.agenda);
+      if (d.ai) gambarAi(d.ai);
+      if (d.brief) gambarBrief(d.brief);
       if (d.detail !== undefined) detailEl.textContent = d.detail;
       if (d.kaki)    kakiEl.textContent = d.kaki;
     };

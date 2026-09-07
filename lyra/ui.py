@@ -84,6 +84,51 @@ class Tampilan:
             for t in daftar
         ]})
 
+    async def set_ai(self, model: str, hidup: bool, umur_menit: int,
+                     latensi_ms: int | None) -> None:
+        """Kirim keadaan otak ke panel AI Status.
+
+        Mockup menulis "Mode: Cloud" dan "Claude 3.5 Sonnet"; dua-duanya
+        keliru untuk proyek ini. LYRA jalan lewat langganan Claude Code —
+        bukan API key, itu justru ditolak saat menyala — dan modelnya datang
+        dari konfigurasi. Yang ditampilkan kenyataannya.
+
+        "Memory: Active" di mockup tidak jelas artinya. Yang bisa dijawab
+        jujur: apakah proses claude masih hidup, dan sudah berapa lama.
+        """
+        await self.telinga.kirim({"ai": {
+            "model": model,
+            "mode": "Langganan",
+            "memori": f"Aktif · {umur_menit} menit" if hidup else "Tidak aktif",
+            "suara": "Aktif",
+            "latensi": f"{latensi_ms} ms" if latensi_ms is not None else "—",
+        }})
+
+    async def set_brief(self, nama: str, jam: int, tugas_aktif: int,
+                        agenda: int) -> None:
+        """Kirim ringkasan pembuka.
+
+        Tanpa nama, sapaannya berhenti rapi di titik — bukan koma
+        menggantung.
+        """
+        if jam < 11:
+            waktu = "Selamat pagi"
+        elif jam < 15:
+            waktu = "Selamat siang"
+        elif jam < 18:
+            waktu = "Selamat sore"
+        else:
+            waktu = "Selamat malam"
+
+        await self.telinga.kirim({"brief": {
+            "nama": nama,
+            "sapaan": f"{waktu}, {nama}." if nama else f"{waktu}.",
+            "kalimat": (f"Hari ini ada {tugas_aktif} tugas aktif "
+                        f"dan {agenda} agenda."),
+            "tugas_aktif": tugas_aktif,
+            "agenda": agenda,
+        }})
+
     async def set_agenda(self, a) -> None:
         """Kirim agenda terdekat, atau None kalau tidak ada.
 

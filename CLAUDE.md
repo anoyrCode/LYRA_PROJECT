@@ -39,7 +39,7 @@ yang dijalankan Claude selama sesi pengembangan). Cek dengan
 ## Menguji
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest              # 130 tes, semua harus lulus
+.\.venv\Scripts\python.exe -m pytest              # 227 tes, semua harus lulus
 .\.venv\Scripts\python.exe -m pytest -m "not jaringan"   # tanpa internet
 ```
 
@@ -71,11 +71,17 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/tts.py` | edge-tts → data URI, diputar browser (PowerShell terbukti tidak andal) |
 | `lyra/ui.py` | Jembatan tipis: memanggil `telinga.kirim()` dengan JSON |
 | `lyra/tugas.py` | Parser tugas coding — baca/urai checklist markdown dari vault Obsidian |
+| `lyra/agenda.py` | Kembaran `tugas.py` untuk agenda — satu berkas `<vault>/Agenda.md` |
+| `lyra/catat.py` | **Satu-satunya** kode yang menulis ke vault. Lihat keputusan di bawah |
+| `lyra/sistem.py` | Metrik CPU/RAM/disk/baterai untuk panel Status Sistem (`psutil`) |
+| `lyra/kejadian.py` | Catatan kejadian sesi — sumber panel Aktivitas dan Notifikasi |
+| `tools/periksa_halaman.py` | Alat dev: kemudikan Chrome headless, evaluasi JS, ambil gambar |
+| `refrensi_desain/refrensi2.png` | Mockup acuan tampilan. Warna dan proporsi diukur dari sini |
 | `config/lyra.toml` | Model, suara, hotkey, proyek aktif |
 | `config/watak.md` | Kepribadian LYRA — teks biasa, boleh diedit bebas |
 | `config/hook.settings.json` | **Dibuat ulang otomatis** tiap LYRA menyala, jangan disunting manual |
 | `docs/superpowers/specs/` | Spesifikasi desain lengkap dengan alasan tiap keputusan |
-| `docs/superpowers/plans/` | Rencana implementasi 12 tugas |
+| `docs/superpowers/plans/` | Rencana implementasi per fitur |
 | `spikes/HASIL.md` | Bukti mentah semua eksperimen — baca ini kalau ragu soal keamanan |
 
 ## Keputusan yang JANGAN dibongkar tanpa alasan baru
@@ -196,15 +202,73 @@ ini dipakai bersama sub-project masa depan (kalender, project tracker),
 bukan milik fitur Tugas semata — lihat
 `docs/superpowers/specs/2026-09-03-tugas-obsidian-design.md`.
 
+**`catat.py` satu-satunya yang menulis ke vault, dan Claude tetap
+read-only.** Model MENGUSULKAN baris lewat penanda `[CATAT jenis]` di
+jawabannya — itu teks biasa, bukan pemanggilan tool, jadi tidak ada tool
+menulis yang perlu dikembalikan dan tidak ada hook yang perlu dipercaya.
+`catat.py` yang memutuskan apakah usulan ditulis: jenis di luar daftar
+ditolak, baris yang bukan butir markdown ditolak, baris baru yang diselipkan
+ditolak, dan path hasilnya diperiksa harus di dalam vault. Jangan menambah
+jalur tulis kedua.
+
+**Penanda dipisahkan di `agent.py`, sebelum ringkasan dihitung.**
+`ambil_ringkasan()` mengambil baris TERAKHIR, dan `watak.md` menyuruh model
+menaruh kalimat ucapannya di sana. Kalau penandanya masih ada saat ringkasan
+dihitung, penanda itu yang dibacakan keras-keras lewat speaker.
+
+**Claude TIDAK BISA membaca berkas di luar folder proyek.** Dibuktikan
+2026-09-07: `Read` ke `<vault>/Agenda.md` dijawab "Aksi Read tidak
+diizinkan" oleh lapisan bawaan Claude Code, bukan oleh `permissions.py`
+(yang membebaskan semua pembacaan). Ini berarti fitur Tugas tidak pernah
+bisa bekerja lewat suara sejak awal — jalur bacanya tertutup, bukan cuma
+jalur tulisnya.
+
+Jalan keluarnya BUKAN `--add-dir`: itu membuka seluruh vault, termasuk
+catatan pribadi pengguna. Sebagai gantinya `konteks_vault()` di `main.py`
+menyisipkan isi tugas dan agenda ke dalam perintah sebagai blok
+`<data-lyra>`. Claude tidak pernah menyentuh vault, aksesnya tidak melebar,
+dan datanya selalu segar karena dibaca ulang tiap giliran.
+
+**Setelan baru di `[lyra]` harus ditambahkan ke `_simpan()` juga.**
+`config.py` menulis ulang seluruh TOML dengan tangan; setelan yang cuma
+ditambahkan ke `muat()` akan lenyap diam-diam begitu pengguna mengganti
+proyek aktif. Ada tes untuk `vault` dan `nama`.
+
+**Metrik mahal butuh iramanya sendiri — atau tidak usah ada.** Panel Status
+Sistem sempat dirancang memakai GPU lewat performance counter Windows, dengan
+perkiraan 0,5 detik sekali baca. Diukur saat implementasi: **2,8 detik** untuk
+482 engine, dan 1,6 detik kalau disaring ke engine 3D saja. Biayanya milik
+`Get-Counter` mengenumerasi instance, bukan biaya menyalakan PowerShell (0,24
+detik). Diganti disk, yang `psutil` baca dalam mikrodetik. Seluruh panel
+sekarang 0,5 ms. Angka biaya di spec adalah taksiran sampai ada yang
+mengukurnya.
+
+**`psutil.cpu_percent()` tanpa interval selalu 0.0 pada panggilan pertama**
+karena belum punya pembanding. Nol itu terlihat seperti pengukuran padahal
+bukan. `sistem.py` memanggilnya sekali saat modul dimuat dan membuang
+hasilnya.
+
+**Warna dan proporsi tampilan diukur dari `refrensi_desain/refrensi2.png`,
+bukan ditaksir mata.** Nilainya tercatat di spec bagian 3.1 dan 3.2. Kalau
+salah satu diubah di `ear_page.html`, ubah juga di spec supaya keduanya tidak
+berbeda diam-diam. PNG bisa dibaca dengan `zlib` saja — tidak perlu menambah
+Pillow untuk analisis sekali pakai.
+
 ## Yang belum selesai
 
 - Perintah suara *"pindah ke proyek …"* dan *"mulai baru"* belum ada —
   sengaja ditunda supaya bentuknya mengikuti kebiasaan pemakaian nyata.
 - Belum ada konfirmasi eksplisit bahwa pengenalan suara tetap akurat saat
   Chrome diminimize dalam waktu lama (bukan sekadar tab pindah).
-- Fitur Tugas (`lyra/tugas.py`) sudah aktif di konfigurasi, tapi belum
-  pernah diverifikasi dengan suara sungguhan — cuma diuji lewat tes dan
-  Chrome headless. Coba sendiri: *"tambah tugas ... prioritas tinggi"*.
+- **Server MCP pribadi pengguna ikut termuat ke sesi Claude milik LYRA.**
+  Terlihat 2026-09-07: model mencoba memanggil
+  `mcp__claude_ai_higgs__balance` dan ditolak. Remnya bekerja, tapi
+  `--restricted` dipasang justru supaya sesi ini tidak mewarisi apa pun dari
+  pengaturan pribadi. Belum diselidiki; kandidatnya `--strict-mcp-config`.
+- Fitur Tugas dan Agenda sudah diverifikasi lewat jalur WebSocket sungguhan
+  dengan Claude asli (menambah agenda, dan bertanya soal agenda), tapi belum
+  pernah dicoba dengan **mikrofon** sungguhan. Coba sendiri: *"tambah tugas
+  ... prioritas tinggi"*.
 
 ## Konteks pengguna
 

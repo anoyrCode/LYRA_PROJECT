@@ -77,6 +77,55 @@ async def test_tugas_kosong_kirim_array_kosong():
     assert t.terkirim == [{"tugas": []}]
 
 
+async def test_ai_menyebut_langganan_bukan_cloud():
+    """Mockup menulis "Mode: Cloud" dan "Claude 3.5 Sonnet" — dua-duanya
+    keliru untuk proyek ini. LYRA jalan lewat langganan Claude Code, dan
+    modelnya datang dari konfigurasi."""
+    t = TelingaPalsu()
+    await Tampilan(t).set_ai(model="sonnet", hidup=True, umur_menit=3,
+                             latensi_ms=182)
+    a = t.terkirim[-1]["ai"]
+    assert a["mode"] == "Langganan"
+    assert a["model"] == "sonnet"
+    assert a["memori"] == "Aktif · 3 menit"
+    assert a["latensi"] == "182 ms"
+
+
+async def test_ai_saat_proses_otak_mati():
+    """Belum pernah ada perintah berarti latensinya belum diketahui — garis,
+    bukan nol milidetik."""
+    t = TelingaPalsu()
+    await Tampilan(t).set_ai(model="sonnet", hidup=False, umur_menit=0,
+                             latensi_ms=None)
+    a = t.terkirim[-1]["ai"]
+    assert a["memori"] == "Tidak aktif"
+    assert a["latensi"] == "—"
+
+
+async def test_brief_sapaan_tanpa_nama_tetap_utuh():
+    """Tanpa nama, sapaannya berhenti rapi — bukan koma menggantung."""
+    t = TelingaPalsu()
+    await Tampilan(t).set_brief(nama="", jam=14, tugas_aktif=3, agenda=1)
+    b = t.terkirim[-1]["brief"]
+    assert b["sapaan"] == "Selamat siang."
+    assert b["tugas_aktif"] == 3
+
+
+async def test_brief_sapaan_dengan_nama():
+    t = TelingaPalsu()
+    await Tampilan(t).set_brief(nama="Daiyan", jam=9, tugas_aktif=0, agenda=0)
+    assert t.terkirim[-1]["brief"]["sapaan"] == "Selamat pagi, Daiyan."
+
+
+async def test_brief_sapaan_mengikuti_jam():
+    t = TelingaPalsu()
+    tampilan = Tampilan(t)
+    for jam, awal in ((5, "Selamat pagi"), (11, "Selamat siang"),
+                      (15, "Selamat sore"), (19, "Selamat malam")):
+        await tampilan.set_brief(nama="", jam=jam, tugas_aktif=0, agenda=0)
+        assert t.terkirim[-1]["brief"]["sapaan"] == awal + "."
+
+
 def _metrik(**ganti):
     # Angka sengaja dijauhkan dari titik tepat ,5: round() Python membulatkan
     # ke genap di sana, jadi 60,5 jadi "60%" — benar, tapi bikin tesnya

@@ -17,6 +17,12 @@ class KonfigPalsu:
         self.vault = vault
 
 
+def test_hidup_false_sebelum_proses_dinyalakan():
+    """Panel AI Status menampilkan ini sebagai "Memori". Sebelum nyalakan(),
+    jawabannya harus tidak aktif — bukan meledak karena _proc masih None."""
+    assert Otak(KonfigPalsu(None)).hidup() is False
+
+
 def test_tidak_ada_argumen_yang_mengandung_baris_baru():
     """Di Windows, `claude` adalah berkas batch dan batch tidak bisa menerima
     argumen berisi baris baru — prosesnya mati diam tanpa pesan apa pun.

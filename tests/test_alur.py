@@ -195,7 +195,10 @@ async def test_tugas_disegarkan_setelah_perintah_berhasil(monkeypatch):
     _, ucap = perekam()
     tampilan = TampilanPalsu()
     await satu_putaran(OtakPalsu(), tampilan, konfig, ucap, "halo")
-    assert dipanggil == [(konfig.proyek_aktif, konfig.vault)]
+    # Dipanggil dua kali sekarang: sekali menyusun konteks untuk model,
+    # sekali menyegarkan panel. Yang diuji di sini penyegarannya terjadi,
+    # bukan berapa kali berkasnya dibaca.
+    assert (konfig.proyek_aktif, konfig.vault) in dipanggil
     assert tampilan.tugas == [["palsu"]]
 
 
@@ -212,7 +215,10 @@ async def test_tugas_disegarkan_setelah_timeout(monkeypatch):
     konfig.vault = Path("C:/Users/ASUS/Documents/LYRA")
     _, ucap = perekam()
     await satu_putaran(OtakTimeout(), TampilanPalsu(), konfig, ucap, "halo")
-    assert dipanggil == [(konfig.proyek_aktif, konfig.vault)]
+    # Dipanggil dua kali sekarang: sekali menyusun konteks untuk model,
+    # sekali menyegarkan panel. Yang diuji di sini penyegarannya terjadi,
+    # bukan berapa kali berkasnya dibaca.
+    assert (konfig.proyek_aktif, konfig.vault) in dipanggil
 
 
 async def test_tugas_disegarkan_setelah_otak_gagal(monkeypatch):
@@ -223,7 +229,10 @@ async def test_tugas_disegarkan_setelah_otak_gagal(monkeypatch):
     konfig.vault = Path("C:/Users/ASUS/Documents/LYRA")
     _, ucap = perekam()
     await satu_putaran(OtakMeledak(), TampilanPalsu(), konfig, ucap, "halo")
-    assert dipanggil == [(konfig.proyek_aktif, konfig.vault)]
+    # Dipanggil dua kali sekarang: sekali menyusun konteks untuk model,
+    # sekali menyegarkan panel. Yang diuji di sini penyegarannya terjadi,
+    # bukan berapa kali berkasnya dibaca.
+    assert (konfig.proyek_aktif, konfig.vault) in dipanggil
 
 
 async def test_tugas_tidak_disegarkan_kalau_suara_kosong(monkeypatch):
@@ -285,6 +294,62 @@ async def test_usulan_yang_ditolak_tidak_menjatuhkan_giliran(tmp_path):
 
     assert diucapkan == ["Beres."]
     assert not (vault / "Agenda.md").exists()
+
+
+# ---------- isi vault disuapkan, bukan dibaca Claude ----------
+
+async def test_konteks_kosong_kalau_vault_tidak_diatur():
+    assert lyra.main.konteks_vault(Konfig()) == ""
+
+
+async def test_konteks_kosong_kalau_tidak_ada_apa_apa(tmp_path):
+    """Perintah biasa tidak perlu membawa beban token yang tidak dipakai."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    assert lyra.main.konteks_vault(KonfigVault(vault, tmp_path / "p")) == ""
+
+
+async def test_konteks_memuat_tugas_dan_agenda_yang_relevan(tmp_path):
+    """Claude tidak boleh membaca vault — isinya disisipkan ke perintah.
+    Yang sudah selesai dan yang sudah lewat tidak ikut: keduanya cuma
+    menambah token tanpa menjawab apa pun."""
+    from datetime import datetime
+    vault = tmp_path / "vault"
+    (vault / "Tugas").mkdir(parents=True)
+    proyek = tmp_path / "proyekku"
+    (vault / "Tugas" / "proyekku.md").write_text(
+        "- [ ] (tinggi) fix bug login\n- [x] sudah selesai\n", encoding="utf-8")
+    (vault / "Agenda.md").write_text(
+        "- 2026-09-01 09:00 Sudah lewat\n"
+        "- 2026-09-20 14:30 Rapat nanti — Zoom\n", encoding="utf-8")
+
+    teks = lyra.main.konteks_vault(KonfigVault(vault, proyek),
+                                   sekarang=datetime(2026, 9, 7, 12, 0))
+
+    assert "fix bug login" in teks
+    assert "sudah selesai" not in teks
+    assert "Rapat nanti" in teks
+    assert "Sudah lewat" not in teks
+    assert "<data-lyra>" in teks
+
+
+async def test_konteks_disisipkan_ke_perintah_tapi_tidak_ke_tampilan(tmp_path):
+    """Yang dilihat dan dicatat tetap kalimat pengguna; konteksnya cuma
+    untuk model."""
+    vault = tmp_path / "vault"
+    (vault / "Tugas").mkdir(parents=True)
+    proyek = tmp_path / "proyekku"
+    (vault / "Tugas" / "proyekku.md").write_text(
+        "- [ ] fix bug login\n", encoding="utf-8")
+
+    _, ucap = perekam()
+    otak, tampilan = OtakPalsu(), TampilanPalsu()
+    await satu_putaran(otak, tampilan, KonfigVault(vault, proyek), ucap,
+                       "tugas apa yang belum selesai")
+
+    assert "fix bug login" in otak.diterima[0]
+    assert otak.diterima[0].endswith("tugas apa yang belum selesai")
+    assert tampilan.ucapan == ["tugas apa yang belum selesai"]
 
 
 async def test_penanda_tidak_pernah_sampai_ke_ringkasan():
