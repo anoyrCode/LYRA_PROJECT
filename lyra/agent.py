@@ -186,19 +186,19 @@ class Otak:
         ulang setiap nyalakan()/mulai_baru() — termasuk saat project aktif
         berganti di masa depan.
         """
-        if self.konfig.vault is None:
+        if self.konfig.vault is None and not self.konfig.aplikasi:
             return self.konfig.berkas_watak
 
         isi_watak = (self.konfig.berkas_watak.read_text(encoding="utf-8")
                     if self.konfig.berkas_watak else "")
-        path_tugas = path_berkas_tugas(self.konfig.proyek_aktif,
-                                       self.konfig.vault)
-        path_agenda = path_berkas_agenda(self.konfig.vault)
-        path_tugas.parent.mkdir(parents=True, exist_ok=True)
+        bagian = [isi_watak]
 
-        gabungan = f"""{isi_watak}
-
-## Tugas dan agenda
+        if self.konfig.vault is not None:
+            path_tugas = path_berkas_tugas(self.konfig.proyek_aktif,
+                                           self.konfig.vault)
+            path_agenda = path_berkas_agenda(self.konfig.vault)
+            path_tugas.parent.mkdir(parents=True, exist_ok=True)
+            bagian.append(f"""## Tugas dan agenda
 
 **Jangan mencoba membaca berkas tugas atau agenda.** Keduanya ada di luar
 folder kerjamu dan percobaan Read akan ditolak. Kamu juga tidak perlu:
@@ -216,8 +216,18 @@ tulis penandanya.
 Sebagai keterangan saja, berkasnya ada di:
 
     {path_tugas}
-    {path_agenda}
-"""
+    {path_agenda}""")
+
+        if self.konfig.aplikasi:
+            nama = ", ".join(sorted(self.konfig.aplikasi))
+            bagian.append(f"""## Aplikasi yang bisa dibuka
+
+Ini nama-nama yang dikenali: {nama}
+
+Hanya nama di daftar itu yang berhasil. Nama lain akan ditolak LYRA, jadi
+jangan mengarang. Untuk situs web, tulis URL lengkapnya dengan https://.""")
+
+        gabungan = "\n\n".join(bagian)
         berkas = Path(self.konfig.sumber).parent / "watak_gabungan.md"
         berkas.write_text(gabungan, encoding="utf-8")
         return berkas

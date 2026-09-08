@@ -10,6 +10,7 @@ class KonfigPalsu:
     batas_detik = 60
     port = 8765
     proyek_aktif = Path("C:/Users/ASUS/LYRA")
+    aplikasi = {}
 
     def __init__(self, berkas_watak=None, sumber=None, vault=None):
         self.berkas_watak = berkas_watak
@@ -368,3 +369,21 @@ def test_penanda_buka_tidak_ikut_terucap():
     )
     assert sasaran == ["chrome"]
     assert ambil_ringkasan(bersih) == "Chrome-nya udah kebuka."
+
+
+def test_daftar_aplikasi_disisipkan_ke_prompt(tmp_path):
+    """Tanpa ini model mengarang nama dan setiap perintah berakhir
+    'tidak dikenal'."""
+    konfig = KonfigPalsu(sumber=tmp_path / "lyra.toml", vault=None)
+    konfig.aplikasi = {"chrome": "chrome.exe", "vscode": "code"}
+    isi = Otak(konfig)._siapkan_prompt().read_text(encoding="utf-8")
+    assert "chrome" in isi and "vscode" in isi
+
+
+def test_tanpa_aplikasi_dan_tanpa_vault_watak_dipakai_apa_adanya(tmp_path):
+    """Jalur lama tidak boleh berubah: tanpa keduanya, tidak ada berkas
+    gabungan yang perlu dibuat."""
+    berkas = tmp_path / "watak.md"
+    berkas.write_text("watak asli", encoding="utf-8")
+    konfig = KonfigPalsu(berkas_watak=berkas, sumber=tmp_path / "lyra.toml")
+    assert Otak(konfig)._siapkan_prompt() == berkas
