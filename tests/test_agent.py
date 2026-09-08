@@ -356,3 +356,15 @@ def test_vault_diset_perintah_pakai_berkas_gabungan(tmp_path):
     perintah = Otak(konfig).susun_perintah()
     idx = perintah.index("--append-system-prompt-file")
     assert perintah[idx + 1] == str(sumber.parent / "watak_gabungan.md")
+
+
+def test_penanda_buka_tidak_ikut_terucap():
+    """ambil_ringkasan() memakai baris TERAKHIR, dan watak.md menyuruh model
+    menaruh kalimat ucapannya di sana. Kalau penanda masih ada saat ringkasan
+    dihitung, penanda itu yang dibacakan keras-keras lewat speaker."""
+    from lyra import buka
+    bersih, sasaran = buka.pisahkan(
+        "Oke.\n[BUKA chrome]\nChrome-nya udah kebuka."
+    )
+    assert sasaran == ["chrome"]
+    assert ambil_ringkasan(bersih) == "Chrome-nya udah kebuka."

@@ -20,7 +20,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lyra import catat
+from lyra import buka, catat
 from lyra.agenda import path_berkas_agenda
 from lyra.config import Konfigurasi
 from lyra.tugas import path_berkas_tugas
@@ -73,6 +73,9 @@ class Hasil:
     # Usulan "[CATAT jenis] baris" yang sudah dipisahkan dari teks jawaban.
     # Yang memutuskan apakah ditulis adalah catat.tulis(), bukan di sini.
     dicatat: list[tuple[str, str]] = field(default_factory=list)
+    # Sasaran "[BUKA ...]" yang sudah dipisahkan dari teks jawaban. Yang
+    # memutuskan apakah dijalankan adalah buka.jalankan(), bukan di sini.
+    dibuka: list[str] = field(default_factory=list)
 
 
 def tulis_setelan_hook(tujuan: Path, port: int) -> Path:
@@ -412,9 +415,10 @@ Sebagai keterangan saja, berkasnya ada di:
                 # kalimat ucapannya di baris terakhir — kalau penandanya masih
                 # ada di sana, penanda itu yang akan diucapkan lewat speaker.
                 detail, dicatat = catat.pisahkan(detail)
+                detail, dibuka = buka.pisahkan(detail)
                 ringkasan = pesan_penolakan(ditolak) or ambil_ringkasan(detail)
                 return Hasil(ringkasan=ringkasan, detail=detail,
-                             ditolak=ditolak, dicatat=dicatat)
+                             ditolak=ditolak, dicatat=dicatat, dibuka=dibuka)
 
     def hidup(self) -> bool:
         """Apakah proses claude masih berjalan.
