@@ -58,8 +58,15 @@ class Konfigurasi:
 
         # PERHATIAN yang sama seperti [lyra] di atas: tanpa blok ini, seluruh
         # daftar aplikasi pengguna hilang begitu ia mengganti project aktif.
+        #
+        # Backslash diubah jadi garis miring depan, seperti as_posix() di
+        # atas. Bukan kerapian: path aplikasi Windows hampir selalu
+        # berbackslash, dan menuliskannya mentah ke string TOML biasa membuat
+        # berkas ini TIDAK BISA DIBACA LAGI — LYRA gagal menyala sama sekali.
+        # Windows sendiri menerima garis miring depan.
         apl = ("\n[aplikasi]\n"
-               + "\n".join(f'{n} = "{p}"' for n, p in self.aplikasi.items())
+               + "\n".join(f'{n} = "{p.replace(chr(92), "/")}"'
+                           for n, p in self.aplikasi.items())
                + "\n") if self.aplikasi else ""
         isi = f"""[hotkey]
 kombinasi = "{self.kombinasi}"

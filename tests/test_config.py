@@ -179,3 +179,29 @@ def test_simpan_mempertahankan_aplikasi(tmp_path):
     tujuan.mkdir()
     konfig.set_proyek_aktif(tujuan)
     assert muat(p).aplikasi == {"chrome": "chrome.exe"}
+
+
+def test_simpan_tidak_merusak_path_windows_berbackslash(tmp_path):
+    r"""Regresi: _simpan() menulis nilai sebagai string TOML biasa, dan
+    backslash mentah di situ membuat berkasnya TIDAK BISA DIBACA LAGI —
+    LYRA gagal menyala sama sekali.
+
+    Path aplikasi Windows hampir selalu berbackslash ("C:\Program Files\..."),
+    jadi ini kena pada pengguna pertama yang mendaftarkan Chrome lewat path
+    lengkap. Bagian lain berkas ini sudah memakai as_posix() untuk alasan
+    yang sama.
+    """
+    p = tmp_path / "path-windows.toml"
+    p.write_text(
+        ISI + "\n[aplikasi]\n"
+        r"chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'"
+        "\n",
+        encoding="utf-8",
+    )
+    konfig = muat(p)
+    tujuan = tmp_path / "proyek-lain"
+    tujuan.mkdir()
+    konfig.set_proyek_aktif(tujuan)
+
+    # Harus tetap terbaca, dan tetap menunjuk berkas yang sama.
+    assert muat(p).aplikasi["chrome"].lower().endswith("chrome.exe")
