@@ -38,3 +38,19 @@ vault = "C:/Users/ASUS/Documents/LYRA"
 # Dipakai untuk sapaan di dashboard. Kosongkan kalau tidak mau disapa
 # dengan nama — sapaannya tetap utuh, bukan koma menggantung.
 nama = "Daiyan"
+
+# Aplikasi yang boleh dibuka lewat suara: "buka chrome", "buka vscode".
+#
+# Kunci di kiri adalah nama yang Anda ucapkan, nilai di kanan path atau nama
+# executable-nya. Model HANYA boleh menyebut kunci di daftar ini — ia tidak
+# pernah menyebut path, dan itulah batas keamanannya. Menambah baris di sini
+# berarti menambah satu hal yang bisa dibuka tanpa dikonfirmasi lagi.
+#
+# Pakai garis miring depan, bukan backslash. Nama pendek boleh kalau
+# programnya ada di PATH (dicari dengan shutil.which).
+[aplikasi]
+chrome = "C:/Program Files/Google/Chrome/Application/chrome.exe"
+notepad = "notepad.exe"
+vscode = "code"
+kalkulator = "calc.exe"
+explorer = "explorer.exe"

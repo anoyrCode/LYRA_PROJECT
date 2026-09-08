@@ -39,7 +39,7 @@ yang dijalankan Claude selama sesi pengembangan). Cek dengan
 ## Menguji
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest              # 227 tes, semua harus lulus
+.\.venv\Scripts\python.exe -m pytest              # 256 tes, semua harus lulus
 .\.venv\Scripts\python.exe -m pytest -m "not jaringan"   # tanpa internet
 ```
 
@@ -73,6 +73,7 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/tugas.py` | Parser tugas coding — baca/urai checklist markdown dari vault Obsidian |
 | `lyra/agenda.py` | Kembaran `tugas.py` untuk agenda — satu berkas `<vault>/Agenda.md` |
 | `lyra/catat.py` | **Satu-satunya** kode yang menulis ke vault. Lihat keputusan di bawah |
+| `lyra/buka.py` | **Satu-satunya** kode yang menjalankan proses. Model cuma menyebut nama dari daftar, tidak pernah path |
 | `lyra/sistem.py` | Metrik CPU/RAM/disk/baterai untuk panel Status Sistem (`psutil`) |
 | `lyra/kejadian.py` | Catatan kejadian sesi — sumber panel Aktivitas dan Notifikasi |
 | `tools/periksa_halaman.py` | Alat dev: kemudikan Chrome headless, evaluasi JS, ambil gambar |
@@ -120,8 +121,18 @@ pun dialog izin muncul**. Tiga lapis milik LYRA sendiri diuji terpisah dan
 semuanya BENAR — `periksa()` mengembalikan TANYA, endpoint `/izin` menahan
 61,8 detik lalu menolak karena tidak dijawab, `hook_izin.py` mengembalikan
 deny saat server mati. Remnya tidak rusak; **remnya tidak pernah diinjak**.
-Dugaan: tool yang sudah ada di `--allowedTools` melewati `PreToolUse`
-sepenuhnya di Claude Code 2.1.258.
+**Dugaan itu sekarang TERBUKTI (2026-09-08, Claude Code 2.1.263).** Tool yang
+disebut di `--allowedTools` memang sudah disetujui di muka, sehingga seluruh
+alur izin — termasuk hook — dilewati. Uji A mereproduksi insiden itu persis:
+folder di luar proyek terbuat, log hook kosong. Hook LYRA tidak pernah rusak;
+ia tidak pernah diberi kesempatan jalan.
+
+Yang lebih penting: hook **tidak terpanggil di satu pun** dari empat
+konfigurasi yang diuji. Claude Code sekarang memakai sandbox plus
+`--permission-prompts` (bawaan `host`), dan karena LYRA tidak menyediakan
+handler-nya, apa pun yang butuh izin **langsung ditolak, bukan ditanyakan**.
+Mengeluarkan tool berbahaya dari `--allowedTools` menutup lubangnya, tapi
+tetap tidak memberi jalan menyetujui. Bukti lengkap di `spikes/HASIL.md`.
 
 Pengaman sementara: `TOOL_DIPAKAI` di `agent.py` dipersempit jadi
 `["Read", "Glob", "Grep"]` — baca saja, tidak ada jalur menulis sama
@@ -133,6 +144,22 @@ komputer tanpa pertanyaan.
 
 `--permission-mode manual` tetap bukan jalan keluar: ia **menolak**, bukan
 bertanya — tidak ada jalur menyetujui di tengah giliran.
+
+**Membuka aplikasi TIDAK lewat Bash.** Karena jalur menyetujui tidak ada
+(lihat di atas), fitur "buka chrome" dibangun di atas pola `catat.py`, bukan
+dengan menghidupkan `Bash`. Model MENGUSULKAN lewat penanda `[BUKA ...]` —
+teks biasa, bukan pemanggilan tool — dan `buka.py` yang memvalidasi lalu
+menjalankan. Batas keamanannya: model hanya menyebut **kunci** dari daftar
+`[aplikasi]` yang ditulis pengguna sendiri, tidak pernah path executable,
+jadi `[BUKA rm -rf /]` cuma menghasilkan "nama tidak dikenal". Peluncurannya
+memakai daftar argumen tanpa `shell=True`, jadi tidak ada jalur injeksi.
+Diverifikasi dengan Claude sungguhan 2026-09-08.
+
+**Nilai di `[aplikasi]` harus pakai garis miring depan.** `_simpan()` menulis
+nilainya sebagai string TOML biasa, dan backslash mentah di situ membuat
+seluruh berkas konfigurasi tidak bisa diurai — LYRA gagal menyala, bukan
+sekadar kehilangan satu setelan. Sekarang `_simpan()` mengubahnya sendiri,
+tapi tulislah dengan garis miring depan sejak awal. Windows menerima keduanya.
 
 **Diam berarti tolak.** Kalau dialog izin tidak dijawab 60 detik, LYRA
 mati, atau tab Chrome tertutup — jawabannya otomatis tolak. Diverifikasi:
@@ -283,7 +310,10 @@ berurutan dalam satu halaman sempat menunjukkan 18 fps, dan itu artefak.
   Terlihat 2026-09-07: model mencoba memanggil
   `mcp__claude_ai_higgs__balance` dan ditolak. Remnya bekerja, tapi
   `--restricted` dipasang justru supaya sesi ini tidak mewarisi apa pun dari
-  pengaturan pribadi. Belum diselidiki; kandidatnya `--strict-mcp-config`.
+  pengaturan pribadi. `claude --help` mengonfirmasi `--strict-mcp-config`
+  sebagai jawabannya (2026-09-08): keterangan `--restricted` menyebut
+  "add --strict-mcp-config to skip MCP servers too". Belum dipasang dan
+  belum diuji.
 - Fitur Tugas dan Agenda sudah diverifikasi lewat jalur WebSocket sungguhan
   dengan Claude asli (menambah agenda, dan bertanya soal agenda), tapi belum
   pernah dicoba dengan **mikrofon** sungguhan. Coba sendiri: *"tambah tugas
