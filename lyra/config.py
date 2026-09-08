@@ -28,6 +28,10 @@ class Konfigurasi:
     # Nama pengguna untuk sapaan di dashboard. Kosong berarti sapaan tanpa
     # nama — bukan nama bawaan yang salah.
     nama: str = ""
+    # Nama aplikasi → path/nama executable, ditulis pengguna sendiri.
+    # Model hanya boleh menyebut KUNCI-nya, tidak pernah path — itu batas
+    # keamanan fitur [BUKA ...]. Lihat lyra/buka.py.
+    aplikasi: dict[str, str] = field(default_factory=dict)
 
     def set_proyek_aktif(self, path: Path) -> None:
         """Ganti proyek aktif dan simpan ke berkas konfigurasi."""
@@ -51,6 +55,12 @@ class Konfigurasi:
         if self.nama:
             baris_lyra.append(f'nama = "{self.nama}"')
         lyra = "\n[lyra]\n" + "\n".join(baris_lyra) + "\n" if baris_lyra else ""
+
+        # PERHATIAN yang sama seperti [lyra] di atas: tanpa blok ini, seluruh
+        # daftar aplikasi pengguna hilang begitu ia mengganti project aktif.
+        apl = ("\n[aplikasi]\n"
+               + "\n".join(f'{n} = "{p}"' for n, p in self.aplikasi.items())
+               + "\n") if self.aplikasi else ""
         isi = f"""[hotkey]
 kombinasi = "{self.kombinasi}"
 
@@ -74,7 +84,7 @@ menit_kedaluwarsa = {self.menit_kedaluwarsa}
 [proyek]
 aktif = "{self.proyek_aktif.as_posix()}"
 daftar = [{daftar}]
-{lyra}"""
+{lyra}{apl}"""
         self.sumber.write_text(isi, encoding="utf-8")
 
 
@@ -112,6 +122,7 @@ def muat(path: Path) -> Konfigurasi:
         vault=(Path(data["lyra"]["vault"])
                if "lyra" in data and "vault" in data["lyra"] else None),
         nama=data.get("lyra", {}).get("nama", ""),
+        aplikasi={str(k): str(v) for k, v in data.get("aplikasi", {}).items()},
     )
 
 

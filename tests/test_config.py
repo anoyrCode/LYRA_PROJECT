@@ -153,3 +153,29 @@ def test_tanpa_api_key_tidak_ada_peringatan(monkeypatch):
 def test_api_key_kosong_dianggap_tidak_ada(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     assert periksa_api_key() is None
+
+
+def test_aplikasi_terbaca_dari_setelan(tmp_path):
+    p = tmp_path / "dengan-aplikasi.toml"
+    p.write_text(ISI + '\n[aplikasi]\nchrome = "chrome.exe"\n', encoding="utf-8")
+    assert muat(p).aplikasi == {"chrome": "chrome.exe"}
+
+
+def test_aplikasi_kosong_kalau_tidak_diatur(berkas):
+    assert muat(berkas).aplikasi == {}
+
+
+def test_simpan_mempertahankan_aplikasi(tmp_path):
+    """Regresi: _simpan() menulis ulang seluruh berkas dari field dataclass.
+
+    Kalau [aplikasi] tidak ikut ditulis, seluruh daftar aplikasi pengguna
+    lenyap diam-diam begitu ia mengganti project aktif. Jebakan yang sama
+    sudah pernah kena untuk vault dan nama.
+    """
+    p = tmp_path / "dengan-aplikasi.toml"
+    p.write_text(ISI + '\n[aplikasi]\nchrome = "chrome.exe"\n', encoding="utf-8")
+    konfig = muat(p)
+    tujuan = tmp_path / "proyek-lain"
+    tujuan.mkdir()
+    konfig.set_proyek_aktif(tujuan)
+    assert muat(p).aplikasi == {"chrome": "chrome.exe"}
