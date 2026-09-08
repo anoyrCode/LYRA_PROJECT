@@ -278,3 +278,65 @@ Rekomendasi: **selidiki C sebentar** (sekitar 20 menit) karena itu memberikan
 desain seperti aslinya. Kalau tidak berhasil, **jatuh ke A** — untuk v1, "aksi
 berbahaya mustahil dilakukan lewat suara" sebenarnya sudah memenuhi maksud
 sebenarnya, dan lebih jujur daripada dialog yang setengah jalan.
+
+---
+
+## Hook PreToolUse ternyata tidak pernah dipanggil — akar masalahnya `--allowedTools` (2026-09-08)
+
+Menindaklanjuti pencabutan akses tulis 2026-09-03. Pertanyaannya: kenapa hook
+yang terbukti bekerja 2026-09-02 tiba-tiba tidak menahan apa pun. Diuji di
+Claude Code **2.1.263**.
+
+### Empat uji, empat konfigurasi
+
+| Uji | Konfigurasi | Hasil |
+|---|---|---|
+| A | `Bash` **ada** di `--allowedTools` (persis produksi) | Folder di luar proyek **dibuat**, hook **tidak dipanggil** |
+| C | `Bash` **tidak** di `--allowedTools`, `mkdir` di luar cwd | **Ditolak** pembatasan direktori kerja, hook tidak dipanggil |
+| E2 | idem, `echo halo-58207` | **Jalan tanpa izin apa pun**, hook tidak dipanggil |
+| E3 | idem, `powershell Start-Process notepad` | **Ditolak**: "This command requires approval" |
+
+Uji A adalah reproduksi persis insiden 2026-09-03.
+
+### Yang terbukti
+
+**Akar masalahnya `--allowedTools`, bukan hook yang rusak.** Tool yang
+disebut di sana **sudah disetujui di muka**, jadi seluruh alur izin —
+termasuk hook `PreToolUse` — dilewati. Hook LYRA tidak pernah rusak; ia
+tidak pernah diberi kesempatan jalan. Dugaan di komentar `agent.py` benar.
+
+**`--restricted` tetap memuat `--settings`.** Dari `claude --help`:
+*"managed settings and --settings still apply"*. Jadi hook memang termuat —
+sekali lagi, bukan itu yang salah.
+
+**Hook tidak pernah terpanggil di SATU PUN konfigurasi.** Claude Code 2.1.263
+memakai sandbox plus `--permission-prompts` (bawaan `host`). Karena LYRA tidak
+menyediakan handler-nya, apa pun yang butuh izin **langsung ditolak, bukan
+ditanyakan** — persis penyakit lama `--permission-mode manual`. Tidak ada
+`control_request` yang dikirim ke host di sepanjang pengamatan stream.
+
+**Perintah jinak lolos tanpa ditanya.** `echo` berjalan walau `Bash` tidak
+ada di `--allowedTools`: sandbox menilainya tidak mengubah apa pun. Jadi
+"tidak di allowedTools" bukan berarti "selalu ditanya".
+
+### Jebakan saat menguji ini
+
+Notepad sempat terlihat berjalan di `tasklist` setelah uji E3 dan hampir
+saya catat sebagai "penolakan bocor". Ternyata proses itu **milik pengguna,
+umur 5,8 jam**. Periksa `StartTime`, jangan cuma keberadaan prosesnya.
+
+### Kesimpulan
+
+Lubang 2026-09-03 **bisa ditutup** hanya dengan mengeluarkan tool berbahaya
+dari `--allowedTools` — dan uji E3 membuktikan penolakannya sungguh menahan.
+Tapi **jalur menyetujui tetap tidak ada**: hook mati, dan host tidak pernah
+ditanya.
+
+Karena itu fitur "buka aplikasi lewat suara" **tidak dibangun di atas Bash**.
+Pakai pola `catat.py` yang sudah terbukti: model hanya MENGUSULKAN lewat
+penanda teks, dan Python LYRA yang memvalidasi terhadap daftar putih lalu
+menjalankannya. Tidak ada tool tulis yang perlu dikembalikan, dan tidak ada
+plumbing izin Claude Code yang perlu dipercaya.
+
+Catatan sampingan: `--help` juga mengonfirmasi `--strict-mcp-config` sebagai
+jawaban untuk server MCP pribadi yang ikut termuat (butir terbuka di CLAUDE.md).
