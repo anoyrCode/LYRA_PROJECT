@@ -77,6 +77,7 @@ class Konfig:
     batas_detik = 60
     menit_kedaluwarsa = 15
     vault = None
+    aplikasi = {"chrome": "chrome.exe"}
 
 
 def perekam():
@@ -398,3 +399,38 @@ async def test_penanda_tidak_pernah_sampai_ke_ringkasan():
 
     assert ambil_ringkasan(bersih) == "Aku catat agendanya ya."
     assert perintah == [("agenda", "- 2026-09-08 14:30 Rapat tim")]
+
+
+async def test_usulan_buka_dijalankan(monkeypatch):
+    """Ujung ke ujung: model mengusulkan lewat penanda, LYRA yang membuka."""
+    dibuka = []
+    monkeypatch.setattr(lyra.main.buka, "jalankan",
+                        lambda s, a: dibuka.append((s, a)) or s)
+
+    diucapkan, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Chrome-nya udah kebuka.",
+                           detail="Chrome-nya udah kebuka.",
+                           dibuka=["chrome"]))
+
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "buka chrome")
+
+    assert dibuka == [("chrome", {"chrome": "chrome.exe"})]
+    assert diucapkan == ["Chrome-nya udah kebuka."]
+    assert "BUKA" not in diucapkan[0]
+
+
+async def test_usulan_buka_yang_ditolak_tidak_menjatuhkan_giliran(monkeypatch):
+    """Model bisa mengusulkan nama yang tidak ada di daftar. Giliran tetap
+    selesai dan jawabannya tetap terucap — penolakan bukan kegagalan LYRA."""
+    def tolak(sasaran, aplikasi):
+        raise lyra.main.buka.Ditolak("aplikasi tidak ada di daftar: 'anu'")
+
+    monkeypatch.setattr(lyra.main.buka, "jalankan", tolak)
+
+    diucapkan, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Beres.", detail="Beres.",
+                           dibuka=["anu"]))
+
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "buka anu")
+
+    assert diucapkan == ["Beres."]

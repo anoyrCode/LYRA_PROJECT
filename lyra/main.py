@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from lyra import agenda, catat, kejadian, sistem, tugas
+from lyra import agenda, buka, catat, kejadian, sistem, tugas
 from lyra.agent import Otak
 from lyra.config import muat, periksa_api_key
 from lyra.ear import PortTerpakai, Telinga
@@ -225,6 +225,17 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
             # terlihat, lalu giliran ini diteruskan seperti biasa.
             _catat(f"CATAT DITOLAK: {e}")
             catatan.tambah("peringatan", f"Usulan ditolak: {e}")
+
+    for sasaran in hasil.dibuka:
+        try:
+            buka.jalankan(sasaran, konfig.aplikasi)
+            _catat(f"BUKA: {sasaran}")
+            catatan.tambah("sukses", f"Dibuka: {potong(sasaran, 48)}")
+        except buka.Ditolak as e:
+            # Alasannya sama dengan catat di atas: usulan yang ditolak bukan
+            # kegagalan LYRA. Dicatat supaya terlihat, giliran diteruskan.
+            _catat(f"BUKA DITOLAK: {e}")
+            catatan.tambah("peringatan", f"Tidak dibuka: {e}")
 
     if pertama is not None:
         _latensi_ms = round(pertama * 1000)
