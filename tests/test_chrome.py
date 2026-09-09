@@ -2,6 +2,9 @@ import asyncio
 
 import pytest
 
+import websockets
+import websockets.exceptions
+
 from lyra import chrome
 from lyra.config import SetelanWeb
 
@@ -171,3 +174,63 @@ async def test_snapshot_tak_dijawab_melempar_supaya_terlihat():
     c._cdp = CDPBisu()
     with pytest.raises(chrome.TidakBisa):
         await c.snapshot()
+
+
+async def test_enter_membawa_teks_supaya_form_biasa_ikut_terkirim():
+    """CDP baru membangkitkan keypress — dan karena itu pengiriman form —
+    kalau keyDown membawa "text". Tanpa itu, situs dengan pendengar JS
+    (YouTube) tetap jalan, tapi <form><input></form> biasa diam saja.
+    watak_web.md menyuruh model memakai "| ENTER" hampir selalu, jadi ini
+    jalur utama fitur, bukan sudut."""
+    c = _chrome_dengan(CDPPalsu())
+    await c.ketik({"x": 1, "y": 1}, "sejarah komputer", enter=True)
+    turun = [p for m, p in c._cdp.dipanggil
+             if m == "Input.dispatchKeyEvent" and p.get("type") == "keyDown"]
+    assert turun and turun[0].get("text") == "\r"
+
+
+class WSPutus:
+    """Soket yang sudah tertutup di seberang."""
+
+    async def send(self, pesan):
+        raise websockets.exceptions.ConnectionClosedError(None, None)
+
+    async def recv(self):
+        raise websockets.exceptions.ConnectionClosedError(None, None)
+
+
+async def test_sambungan_putus_jadi_tidakbisa_bukan_galat_mentah():
+    """Tab otomasi bisa ditutup pengguna kapan saja. Kalau putusnya keluar
+    sebagai ConnectionClosed mentah, ia lolos dari penangkap di main.py dan
+    menjatuhkan seluruh sesi."""
+    cdp = chrome._CDP(WSPutus())
+    with pytest.raises(chrome.TidakBisa):
+        await cdp.kirim("Runtime.evaluate")
+
+
+async def test_menyambung_ke_chrome_yang_sudah_ada_tanpa_meluncurkan_lagi(
+        monkeypatch):
+    """Kalau Chrome profil LYRA dari sesi sebelumnya masih hidup, ia memegang
+    profil dan portnya. Meluncurkan lagi cuma menghasilkan proses buangan yang
+    langsung mati — dan hidup() lalu False selamanya, sehingga tiap perintah
+    web meluncurkan satu lagi dan membuka soket baru tanpa menutup yang lama."""
+    c = chrome.Chrome(SetelanWeb())
+    diluncurkan = []
+    monkeypatch.setattr(chrome.subprocess, "Popen",
+                        lambda *a, **k: diluncurkan.append(a) or object())
+    monkeypatch.setattr(c, "_ambil_daftar_target", lambda: [
+        {"type": "page", "webSocketDebuggerUrl": "ws://127.0.0.1:9333/x"}])
+
+    async def sambung_palsu(alamat, **k):
+        return WSBisu()
+
+    monkeypatch.setattr(chrome.websockets, "connect", sambung_palsu)
+    monkeypatch.setattr(chrome._CDP, "kirim",
+                        lambda self, m, p=None, batas=None: _selesai())
+
+    await c.nyalakan()
+    assert diluncurkan == []          # tidak boleh meluncurkan Chrome kedua
+
+
+async def _selesai():
+    return {"result": {}}

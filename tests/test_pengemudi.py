@@ -225,9 +225,13 @@ class OtakPengemudiPalsu:
     def __init__(self, jawaban):
         self._jawaban = list(jawaban)
         self.diminta = []
+        self.direset = 0
 
     async def nyalakan(self):
         pass
+
+    async def mulai_baru(self):
+        self.direset += 1
 
     async def jalankan(self, perintah, **_):
         self.diminta.append(perintah)
@@ -408,3 +412,68 @@ async def test_matikan_mematikan_chrome():
     await p.kerjakan(None, "apa saja", TampilanTanyaPalsu(), Catatan())
     await p.matikan()
     assert ("matikan", None) in c.aksi
+
+
+# ---------- temuan tinjauan kode 2026-09-09 ----------
+
+def _tautan(label, href, x=1, y=1):
+    return {"jenis": "tautan", "label": label, "href": href, "x": x, "y": y}
+
+
+async def test_klik_tautan_lintas_domain_ikut_ditanyakan():
+    """lintas_domain() disebut spec sebagai "satu-satunya yang menahan data
+    keluar", tapi versi pertama cuma menerapkannya pada [PERGI]. Klik pada
+    tautan lintas-domain memindahkan halaman TANPA dialog — model bisa
+    mengklik iklan atau tautan pihak ketiga dan LYRA terus mengemudi di situs
+    yang tidak pernah disetujui pengguna."""
+    c = ChromePalsu([([_tautan("Ke luar", "https://penyerang.test/?data=x")],
+                      "https://a.test")])
+    o = OtakPengemudiPalsu(["[KLIK 1]"])
+    t = TampilanTanyaPalsu(jawab=(False, "Ditolak pengguna."))
+    await _buat(c, o).kerjakan(None, "klik apa saja", t, Catatan())
+    assert t.ditanya[0] == ("buka", "https://penyerang.test/?data=x")
+    assert not any(a[0] == "klik" for a in c.aksi)
+
+
+async def test_klik_tautan_domain_sama_tidak_ditanyakan():
+    c = ChromePalsu([([_tautan("Halaman lain", "https://a.test/dua")],
+                      "https://a.test/satu")])
+    o = OtakPengemudiPalsu(["[KLIK 1]", "[SELESAI sudah]"])
+    t = TampilanTanyaPalsu()
+    await _buat(c, o).kerjakan(None, "klik", t, Catatan())
+    assert t.ditanya == []
+    assert any(a[0] == "klik" for a in c.aksi)
+
+
+async def test_klik_tombol_tanpa_href_tidak_ditanyakan():
+    """Tombol biasa tidak memindahkan halaman; menanyakannya cuma mengganggu."""
+    c = ChromePalsu([([_el("Berikutnya")], "https://a.test")])
+    o = OtakPengemudiPalsu(["[KLIK 1]", "[SELESAI sudah]"])
+    t = TampilanTanyaPalsu()
+    await _buat(c, o).kerjakan(None, "klik", t, Catatan())
+    assert t.ditanya == []
+
+
+async def test_sesi_pengemudi_direset_tiap_tugas():
+    """Tiap langkah menyisipkan isi halaman TAK TEPERCAYA ke percakapan. Tanpa
+    reset, teks yang disuntikkan halaman di tugas pertama masih ada di konteks
+    saat tugas ketiga — dan model masih bisa melihat tujuan lama, yang
+    bertentangan dengan janji watak_web.md."""
+    c = ChromePalsu([([], "https://a.test")])
+    o = OtakPengemudiPalsu(["[SELESAI satu]", "[SELESAI dua]"])
+    p = _buat(c, o)
+    await p.kerjakan(None, "tugas satu", TampilanTanyaPalsu(), Catatan())
+    assert o.direset == 0          # tugas pertama: baru dinyalakan
+    await p.kerjakan(None, "tugas dua", TampilanTanyaPalsu(), Catatan())
+    assert o.direset == 1
+
+
+async def test_jawaban_ngelantur_dua_kali_tidak_disalahartikan():
+    """Kalau model ngelantur dua giliran berturut-turut, halamannya memang
+    tidak berubah — tapi ia juga tidak pernah disentuh. Melaporkannya sebagai
+    "halamannya nggak berubah" menyalahkan situs untuk kesalahan model."""
+    c = ChromePalsu([([_el("A")], "https://a.test")])
+    o = OtakPengemudiPalsu(["ngelantur", "ngelantur lagi", "[SELESAI akhirnya]"])
+    kalimat = await _buat(c, o).kerjakan(None, "cari", TampilanTanyaPalsu(),
+                                         Catatan())
+    assert kalimat == "akhirnya"

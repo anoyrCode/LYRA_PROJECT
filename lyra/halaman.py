@@ -111,6 +111,11 @@ SKRIP_PUNGUT = r"""
   const terlihat = (e, r) => {
     if (r.width < 4 || r.height < 4) return false;
     if (r.bottom < 0 || r.top > innerHeight) return false;
+    // Batas mendatar sama pentingnya: menu seluler dan slide karosel sering
+    // diparkir di left:-9999px dengan ukuran normal. Tanpa pemeriksaan ini
+    // mereka ikut bernomor, memakan jatah 40 elemen, dan "diklik" di
+    // koordinat negatif — model mengira sudah mengklik dan langkahnya habis.
+    if (r.right < 0 || r.left > innerWidth) return false;
     const g = getComputedStyle(e);
     return g.visibility !== 'hidden' && g.display !== 'none';
   };

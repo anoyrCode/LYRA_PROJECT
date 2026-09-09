@@ -31,6 +31,10 @@ import urllib.request
 from pathlib import Path
 
 import websockets
+# Submodul eksplisit: `websockets` memuat isinya secara malas, jadi
+# websockets.exceptions TIDAK bisa diakses lewat atributnya saja —
+# penangkap di bawah akan melempar AttributeError kalau tidak begini.
+import websockets.exceptions
 
 from lyra import halaman
 from lyra.config import SetelanWeb
@@ -118,6 +122,11 @@ class _CDP:
                         return balasan
         except (asyncio.TimeoutError, TimeoutError) as e:
             raise TidakBisa(f"{metode} tidak dijawab browser") from e
+        except websockets.exceptions.WebSocketException as e:
+            # Tab otomasi bisa ditutup pengguna kapan saja. Dibiarkan mentah,
+            # ConnectionClosed lolos dari penangkap di main.py dan
+            # menjatuhkan seluruh sesi gara-gara satu tab yang ditutup.
+            raise TidakBisa("sambungan ke browser putus") from e
 
 
 class Chrome:
@@ -139,26 +148,63 @@ class Chrome:
         return self._proc is not None and self._proc.poll() is None
 
     async def nyalakan(self) -> None:
-        if self.hidup() and self._cdp is not None:
-            return
-        exe = await asyncio.to_thread(cari_chrome)
-        Path(self.setelan.profil).mkdir(parents=True, exist_ok=True)
-        try:
-            self._proc = await asyncio.to_thread(
-                subprocess.Popen,
-                susun_baris_perintah(exe, self.setelan),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except OSError as e:
-            raise TidakBisa(f"Chrome gagal dinyalakan: {e}") from e
+        """Pastikan ada Chrome yang bisa dikemudikan, lalu sambungkan.
 
-        alamat = await self._tunggu_tab()
+        MENYAMBUNG DULU, baru meluncurkan. Chrome profil LYRA dari sesi
+        sebelumnya bisa saja masih hidup, dan ia memegang profil beserta
+        portnya — peluncuran kedua cuma diteruskan ke instance itu lalu mati
+        seketika. Versi pertama tidak memeriksanya, sehingga hidup() False
+        selamanya: tiap perintah web meluncurkan satu proses buangan lagi dan
+        membuka soket baru tanpa menutup yang lama.
+        """
+        if self._cdp is not None and self.hidup():
+            return
+
+        # Soket lama (kalau ada) sudah tidak dipakai siapa-siapa.
+        await self._tutup_soket()
+
+        alamat = await self._cari_tab()
+        if alamat is None:
+            exe = await asyncio.to_thread(cari_chrome)
+            Path(self.setelan.profil).mkdir(parents=True, exist_ok=True)
+            try:
+                self._proc = await asyncio.to_thread(
+                    subprocess.Popen,
+                    susun_baris_perintah(exe, self.setelan),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError as e:
+                raise TidakBisa(f"Chrome gagal dinyalakan: {e}") from e
+            alamat = await self._tunggu_tab()
+
         self._ws = await websockets.connect(alamat, max_size=None)
         self._cdp = _CDP(self._ws)
         await self._cdp.kirim("Page.enable")
         await self._cdp.kirim("Runtime.enable")
+
+    async def _cari_tab(self) -> str | None:
+        """Alamat tab yang bisa dikemudikan, tanpa menunggu dan tanpa melempar.
+
+        Dipakai untuk memutuskan apakah Chrome perlu diluncurkan sama sekali.
+        """
+        try:
+            for t in await asyncio.to_thread(self._ambil_daftar_target):
+                if t.get("type") == "page" and t.get("webSocketDebuggerUrl"):
+                    return t["webSocketDebuggerUrl"]
+        except OSError:
+            pass
+        return None
+
+    async def _tutup_soket(self) -> None:
+        try:
+            if self._ws is not None:
+                await self._ws.close()
+        except Exception:
+            pass
+        finally:
+            self._ws = self._cdp = None
 
     async def _tunggu_tab(self, batas: float = 15.0) -> str:
         """Alamat WebSocket satu tab yang bisa dikemudikan.
@@ -233,9 +279,16 @@ class Chrome:
         await self._masukan("Input.insertText", {"text": teks})
         if enter:
             for jenis in ("keyDown", "keyUp"):
+                # "text" WAJIB di keyDown. CDP baru membangkitkan keypress —
+                # dan karena itu pengiriman <form> — kalau teksnya ada. Tanpa
+                # itu situs dengan pendengar JS tetap jalan, tapi kotak cari
+                # <form> biasa diam saja, padahal watak_web.md menyuruh model
+                # memakai "| ENTER" hampir selalu.
                 await self._masukan("Input.dispatchKeyEvent", {
                     "type": jenis, "key": "Enter", "code": "Enter",
                     "windowsVirtualKeyCode": 13,
+                    **({"text": "\r", "unmodifiedText": "\r"}
+                       if jenis == "keyDown" else {}),
                 })
 
     async def pergi(self, url: str) -> None:
@@ -257,9 +310,17 @@ class Chrome:
         hidup dan menumpuk; diukur saat verifikasi, satu peluncuran Chrome
         berarti sepuluh proses.
         """
-        if self._ws is not None:
-            await self._ws.close()
-            self._ws = self._cdp = None
+        # Soket ditutup lewat pembantu ber-try/finally, bukan berurutan:
+        # matikan() dipanggil dari finally di jalankan(), jadi galat maupun
+        # pembatalan saat menutup soket akan melewati taskkill di bawah dan
+        # meninggalkan sepuluh proses Chrome hidup — persis yang docstring ini
+        # ada untuk mencegahnya.
+        #
+        # Chrome yang BUKAN kita yang luncurkan (lihat nyalakan()) memang tidak
+        # dimatikan: kita tidak memegang PID-nya, dan mematikan browser milik
+        # proses lain bukan hak kita.
+        await self._tutup_soket()
+
         if self._proc is not None:
             await asyncio.to_thread(
                 subprocess.run,

@@ -81,6 +81,9 @@ _UCAPAN = {
     "WebFetch": "buka alamat ini",
     "WebSearch": "cari di internet",
     "BukaSitus": "buka situs ini",
+    # Tanpa baris ini yang terucap adalah "Boleh pakai KlikTombol?" —
+    # nama internal dibacakan keras-keras lewat speaker.
+    "KlikTombol": "pencet tombol ini",
 }
 
 

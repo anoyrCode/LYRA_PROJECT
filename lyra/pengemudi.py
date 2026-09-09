@@ -231,6 +231,15 @@ class Pengemudi:
         if self._otak is None:
             self._otak = self._buat_otak()
             await self._otak.nyalakan()
+        else:
+            # Percakapan dibuang di AWAL tiap tugas. Di dalam satu tugas ia
+            # memang menumpuk — itu keputusan sadar — tapi antar tugas
+            # menumpuknya berbahaya: tiap langkah menyisipkan isi halaman TAK
+            # TEPERCAYA, jadi teks yang disuntikkan halaman di tugas pertama
+            # masih ada di konteks saat tugas ketiga. Model juga masih bisa
+            # melihat tujuan lama, yang bertentangan dengan janji watak_web.md
+            # bahwa tujuannya tidak pernah berubah di tengah jalan.
+            await self._otak.mulai_baru()
 
         await self._chrome.nyalakan()
 
@@ -263,16 +272,20 @@ class Pengemudi:
             # justru halaman yang mirip setelah klik terakhir, lalu model bilang
             # SELESAI — penjaga yang cuma melihat halaman memotong giliran
             # konfirmasi itu dan melaporkan kegagalan untuk tugas yang berhasil.
-            if (blok, aksi) == sebelumnya:
-                return "Halamannya nggak berubah, aku berhenti dulu."
-            sebelumnya = (blok, aksi)
-
             if aksi is None:
                 # Satu giliran yang ngelantur tidak boleh membatalkan tugas.
-                # Snapshot berikutnya akan menyodorkan daftarnya lagi.
+                # Snapshot berikutnya akan menyodorkan daftarnya lagi, dan
+                # `sebelumnya` sengaja TIDAK diperbarui: halaman yang tidak
+                # pernah disentuh memang tidak berubah, dan melaporkannya
+                # sebagai "halamannya nggak berubah" menyalahkan situs untuk
+                # kesalahan model.
                 perintah = ("Jawab HANYA dengan satu penanda aksi. "
                             f"Tujuan pengguna: {tujuan}")
                 continue
+
+            if (blok, aksi) == sebelumnya:
+                return "Halamannya nggak berubah, aku berhenti dulu."
+            sebelumnya = (blok, aksi)
             if aksi.jenis == "selesai":
                 return aksi.teks or "Sudah selesai."
             if aksi.jenis == "menyerah":
@@ -308,10 +321,21 @@ class Pengemudi:
 
         if aksi.jenis == "klik":
             label = el.get("label", "")
-            if tombol_berbahaya(label):
+
+            # Tautan yang keluar domain diperlakukan sama dengan [PERGI].
+            # Tanpa ini remnya bocor lewat pintu belakang: model mengklik
+            # iklan atau tautan pihak ketiga, halaman berpindah, dan LYRA
+            # terus mengemudi di situs yang tidak pernah disetujui pengguna.
+            tuju = el.get("href") or ""
+            if tuju and lintas_domain(url, tuju):
+                boleh, alasan = await tampilan.tanya_buka(tuju)
+                if not boleh:
+                    return f"Nggak jadi pindah, {alasan}"
+            elif tombol_berbahaya(label):
                 boleh, alasan = await tampilan.tanya_klik(label, url)
                 if not boleh:
                     return f"Nggak jadi diklik, {alasan}"
+
             await self._chrome.klik(el)
             return None
 
