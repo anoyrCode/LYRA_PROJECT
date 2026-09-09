@@ -383,16 +383,29 @@ YouTube terus putar yang pertama"* dan lihat sendiri.
 - **Mengembalikan `Bash`.** Tetap dilarang. Fitur ini dirancang supaya larangan
   itu tidak perlu dilanggar.
 
-## 10. Yang belum diverifikasi
+## 10. Status verifikasi
 
-Ditulis terpisah supaya tidak terbaca seperti fakta:
+Diuji 2026-09-09 sebelum satu baris kode ditulis; bukti mentah di
+`spikes/HASIL.md` bagian "Otomasi web".
 
-1. **Chrome 136+ menolak `--remote-debugging-port` pada profil default.** Ini
-   alasan teknis memilih profil terpisah. Mesin ini memakai Chrome
-   **152.0.7977.76**, jauh di atas 136, tapi perilakunya belum diuji sendiri.
-   Kalau ternyata keliru, keputusan profil terpisah **tetap berdiri** — ia juga
-   dipilih pengguna karena membatasi ledakan.
-2. **Claude Code menerima `--tools` kosong.** Kalau tidak, pengemudi diberi
-   daftar tool paling sempit yang diterima, dan alasannya dicatat di sini.
-3. **Angka ongkos di bagian 6.** Taksiran, atas keputusan pengguna untuk
-   mengukur belakangan.
+1. **Remote debugging pada profil Chrome terpisah — TERBUKTI BEKERJA.**
+   Chrome 152.0.7977.76, port menjawab `200`, tersedia target bertipe `page`.
+   Ini yang diandalkan `chrome.py`.
+2. **Sesi claude tanpa tool — TERBUKTI, dan bukan sekadar diterima.**
+   `--tools ""` dijalankan tanpa galat, dan uji fungsinya menunjukkan sesi itu
+   benar-benar tidak bisa membaca berkas, sementara pembandingnya dengan
+   `--tools Read` bisa. Jadi 4.5 dan 5.3 berdiri di atas perilaku terukur.
+3. **Chrome 136+ menolak `--remote-debugging-port` pada profil default —
+   MASIH BELUM DIVERIFIKASI, dengan sengaja.** Mengujinya menuntut seluruh
+   Chrome pengguna ditutup; ditawarkan 2026-09-09 dan ia memilih melewatkannya.
+   Ini tidak mengubah apa pun: profil terpisah dipilih karena **membatasi
+   ledakan** (5.5), bukan karena keterbatasan Chrome. Klaim ini tidak boleh
+   dikutip sebagai fakta di tempat lain.
+4. **Angka ongkos di bagian 6 — masih taksiran**, atas keputusan pengguna
+   untuk mengukurnya sendiri setelah fiturnya jadi.
+
+Satu temuan tak terduga yang mengubah detail implementasi: sesi tanpa tool
+**mengarang teks yang menyerupai pemanggilan tool** sebelum menyerah. Itu cuma
+teks dan tidak menjalankan apa pun, tapi artinya jawaban pengemudi bisa berisi
+sampah di sekitar penandanya. `urai_aksi()` karena itu mencari penanda pertama
+dengan regex, bukan mengurai seluruh jawaban.

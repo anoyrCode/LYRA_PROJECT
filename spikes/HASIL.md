@@ -340,3 +340,83 @@ plumbing izin Claude Code yang perlu dipercaya.
 
 Catatan sampingan: `--help` juga mengonfirmasi `--strict-mcp-config` sebagai
 jawaban untuk server MCP pribadi yang ikut termuat (butir terbuka di CLAUDE.md).
+
+## Otomasi web: Chrome profil terpisah dan sesi claude tanpa tool (2026-09-09)
+
+Dua asumsi di `docs/superpowers/specs/2026-09-09-otomasi-web-design.md` bagian
+10 ditandai "belum diverifikasi". Keduanya menentukan bentuk `lyra/chrome.py`
+dan `lyra/pengemudi.py`, jadi diuji lebih dulu sebelum satu baris kode ditulis.
+
+### Uji 1 — remote debugging pada profil Chrome terpisah
+
+Chrome di mesin ini **152.0.7977.76**.
+
+    chrome.exe --remote-debugging-port=9334 --user-data-dir=%LOCALAPPDATA%\LYRA\chrome-uji
+    Invoke-WebRequest http://127.0.0.1:9334/json
+
+Hasil: **STATUS 200**, 4 target terdaftar, tipenya
+`background_page, page, browser_ui, browser_ui`.
+
+**Bekerja.** Ini yang dipakai fitur otomasi web. Satu tab bertipe `page`
+tersedia untuk dikemudikan, persis seperti yang diandaikan `_alamat_ws()` di
+`tools/periksa_halaman.py`.
+
+Catatan sampingan yang mengonfirmasi pelajaran lama: `taskkill /PID <pid> /T /F`
+membunuh **10 proses**. Kalau dipakai `terminate()`, sembilan di antaranya
+tertinggal hidup — persis kegagalan yang pernah menyisakan 16 proses memakan
+1,3 GB dan membuat pengukuran laju terlihat seperti regresi.
+
+### Uji 2 — profil DEFAULT: tidak diuji, dengan sengaja
+
+Klaim yang beredar: Chrome 136+ mengabaikan `--remote-debugging-port` kalau
+dipakai bersama profil default, sebagai penutup celah pembajakan sesi login.
+
+Mengujinya menuntut **seluruh Chrome pengguna ditutup** — kalau ada instance
+yang hidup, peluncuran dengan direktori profil default cuma diteruskan ke
+proses yang sudah ada dan portnya tidak pernah mendengarkan, sehingga hasilnya
+ambigu. Ditawarkan ke pengguna 2026-09-09 dan **ia memilih melewatkannya**.
+
+Tidak menguji ini tidak mengubah apa pun: profil terpisah dipilih pengguna
+saat brainstorming karena **membatasi ledakan** — yang bisa disentuh LYRA
+persis sebatas akun yang ia login-kan sendiri di profil itu — bukan karena
+keterbatasan Chrome. Jadi klaim ini tetap ditandai "belum diverifikasi" di
+spec, bukan dinaikkan jadi fakta.
+
+### Uji 3 — sesi claude tanpa tool sama sekali
+
+    echo "..." | claude.cmd -p --restricted --tools "" --model haiku
+
+**Diterima, exit 0.** Tapi "diterima" belum tentu "benar-benar tanpa tool",
+jadi diuji fungsinya dengan perintah yang menuntut membaca berkas:
+
+| Konfigurasi | Perintah | Hasil |
+|---|---|---|
+| `--tools ""` | "Baca requirements.txt, sebutkan versi pytest" | **"Tidak bisa. File tidak ditemukan"** |
+| `--tools Read --allowedTools Read` | idem | **"Versi pytest adalah 9.1.1"** (benar) |
+
+**Terbukti mencabut tool, bukan sekadar diterima.**
+
+Jebakan PowerShell yang sempat menipu: `--tools ""` di PowerShell 5.1 membuat
+argumen kosongnya lenyap, sehingga `--tools` memakan prompt berikutnya dan
+claude menjawab *"Input must be provided either through stdin or as a prompt
+argument"*. Itu galat PowerShell, bukan penolakan Claude Code. Diulang lewat
+Git Bash, dan barulah hasilnya benar.
+
+### Temuan tak terduga: sesi tanpa tool MENGARANG pemanggilan tool
+
+Sebelum menyerah, sesi tanpa tool menuliskan teks yang menyerupai pemanggilan
+tool (`<function_calls><invoke name="read">...`) ke dalam jawabannya, lalu
+menutup dengan "Tidak bisa."
+
+Itu cuma teks — tidak ada yang dijalankan, dan remnya tidak bocor. Tapi
+artinya **jawaban sesi pengemudi bisa berisi sampah di sekitar penandanya**.
+Ini menguatkan rancangan `urai_aksi()` yang mencari penanda pertama dengan
+regex alih-alih mengurai seluruh jawaban: pengurai yang menuntut jawaban
+bersih akan gagal di sini.
+
+### Kesimpulan
+
+Kedua asumsi yang menentukan desain **terpenuhi**. `lyra/chrome.py` boleh
+mengandalkan profil terpisah, dan `lyra/pengemudi.py` boleh melahirkan sesi
+claude yang benar-benar tanpa tool — sehingga sesi yang dibajak halaman jahat
+adalah sesi yang tidak bisa berbuat apa-apa.
