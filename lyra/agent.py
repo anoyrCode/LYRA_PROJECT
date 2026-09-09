@@ -132,6 +132,36 @@ def cari_claude() -> str:
     return path
 
 
+# Awal penanda yang mungkin sedang diketik model. Dipakai bersama oleh
+# [CATAT ...] dan [BUKA ...]; keduanya bocor dengan cara yang sama.
+_AWAL_PENANDA = ("[catat", "[buka")
+
+
+def bersihkan_tumbuh(teks: str) -> str:
+    """Buang penanda dari teks yang MASIH MENGALIR, sebelum digambar.
+
+    Pembuangan di akhir giliran saja tidak cukup: potongan jawaban dikirim ke
+    halaman selagi dibentuk, jadi penanda yang baru separuh diketik sempat
+    tergambar. Ditangkap 2026-09-09 lewat uji nyata di Chrome — giliran LYRA
+    menampilkan "Oke.\\n[BUKA k" beberapa saat sebelum diganti jawaban bersih.
+
+    Kurung siku yang jelas bukan awal penanda dibiarkan: "[42]" di tengah
+    kalimat tidak boleh ikut hilang.
+    """
+    teks, _ = catat.pisahkan(teks)
+    teks, _ = buka.pisahkan(teks)
+
+    # Penanda yang belum selesai diketik belum punya "]", jadi tidak tertangkap
+    # pisahkan() di atas. Potong dari kurung pembukanya.
+    i = teks.rfind("[")
+    if i == -1 or "]" in teks[i:]:
+        return teks
+    sisa = teks[i:].lower()
+    if any(p.startswith(sisa) or sisa.startswith(p) for p in _AWAL_PENANDA):
+        return teks[:i].rstrip()
+    return teks
+
+
 def ambil_ringkasan(detail: str) -> str:
     """Ambil satu kalimat untuk diucapkan. Sisanya untuk layar.
 
@@ -411,7 +441,7 @@ jangan mengarang. Untuk situs web, tulis URL lengkapnya dengan https://.""")
                     delta = ev.get("delta", {})
                     if delta.get("type") == "text_delta":
                         tumbuh += delta.get("text", "")
-                        await saat_tumbuh(tumbuh)
+                        await saat_tumbuh(bersihkan_tumbuh(tumbuh))
                 continue
 
             if jenis == "system":

@@ -387,3 +387,54 @@ def test_tanpa_aplikasi_dan_tanpa_vault_watak_dipakai_apa_adanya(tmp_path):
     berkas.write_text("watak asli", encoding="utf-8")
     konfig = KonfigPalsu(berkas_watak=berkas, sumber=tmp_path / "lyra.toml")
     assert Otak(konfig)._siapkan_prompt() == berkas
+
+
+def test_penanda_dibuang_dari_teks_yang_mengalir():
+    """Penanda tidak boleh tergambar di layar, bahkan sekejap.
+
+    Ditangkap 2026-09-09 lewat uji nyata di Chrome: giliran LYRA sempat
+    menampilkan "Oke.\n[BUKA k" selagi jawaban mengalir. Suaranya memang
+    tetap bersih (ringkasan dihitung setelah penanda dibuang) dan tampilan
+    akhirnya juga bersih, tapi penandanya sempat terlihat.
+    """
+    from lyra.agent import bersihkan_tumbuh
+
+    # Penanda yang baru separuh diketik.
+    assert "[" not in bersihkan_tumbuh("Oke.\n[BUKA k")
+    assert "[" not in bersihkan_tumbuh("Oke.\n[CATAT age")
+    assert "[" not in bersihkan_tumbuh("Oke.\n[")
+
+    # Penanda utuh.
+    assert "[" not in bersihkan_tumbuh("Oke.\n[BUKA kalkulator]")
+
+    # Kurung siku biasa BUKAN penanda — jangan ikut dibuang.
+    assert bersihkan_tumbuh("Ada di baris [42] ya") == "Ada di baris [42] ya"
+    assert bersihkan_tumbuh("Daftar [1, 2") == "Daftar [1, 2"
+
+
+async def test_penanda_tidak_dikirim_ke_tampilan_selagi_tumbuh():
+    """Uji lewat _kumpulkan(), bukan cuma fungsinya sendiri."""
+    aliran = [
+        {"type": "stream_event", "event": {"type": "content_block_delta",
+         "delta": {"type": "text_delta", "text": "Oke.\n"}}},
+        {"type": "stream_event", "event": {"type": "content_block_delta",
+         "delta": {"type": "text_delta", "text": "[BUKA k"}}},
+        {"type": "stream_event", "event": {"type": "content_block_delta",
+         "delta": {"type": "text_delta", "text": "alkulator]\nUdah kebuka."}}},
+        {"type": "result"},
+    ]
+    otak = Otak(KonfigPalsu(None))
+    otak._proc = ProsesPalsu(
+        keluaran=[json.dumps(p).encode() + b"\n" for p in aliran])
+
+    terlihat = []
+
+    async def saat_tumbuh(teks):
+        terlihat.append(teks)
+
+    await otak._kumpulkan(saat_tumbuh)
+
+    assert terlihat, "harus ada teks yang tumbuh"
+    for teks in terlihat:
+        assert "[BUKA" not in teks, f"penanda tergambar: {teks!r}"
+        assert "[" not in teks, f"kurung penanda tergambar: {teks!r}"
