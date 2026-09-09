@@ -197,11 +197,17 @@
      cincinnya jadi garis dan awan partikelnya terlepas melayang di bawahnya.
      Ukurannya ikut tinggi layar supaya ia mengecil dengan rapi alih-alih
      diremas oleh tetangganya. */
+  /* 35vh, bukan 30vh. Diukur ulang dari refrensi2.png 2026-09-09: cincinnya
+     295px pada kanvas 941 tinggi. Tapi jendela browser sungguhan cuma
+     menyisakan ~843px, dan orb SATU-SATUNYA elemen yang diukur dengan vh —
+     panel dan teks di sekitarnya px. Jadi 30vh membuatnya menyusut sendirian
+     jadi 253px sementara tetangganya tetap, dan ia terlihat kekecilan.
+     35vh mengembalikannya ke 295px pada layar 941. */
   .orb {
     position: relative;
     flex: none;
-    width: clamp(160px, 30vh, 300px);
-    height: clamp(160px, 30vh, 300px);
+    width: clamp(160px, 35vh, 300px);
+    height: clamp(160px, 35vh, 300px);
     display: grid; place-items: center;
     transition: width .5s cubic-bezier(.4,0,.2,1), height .5s cubic-bezier(.4,0,.2,1);
   }
@@ -837,7 +843,6 @@
      Diukur, bukan ditaksir — lihat tools/periksa_halaman.py. */
   @media (max-height: 820px) {
     .kolom { gap: 11px; }
-    .orb { width: clamp(150px, 25vh, 300px); height: clamp(150px, 25vh, 300px); }
     .panggung { padding-top: 2px; }
     .petunjuk { margin-top: .35rem; }
     .jalur { padding: .5rem 0 0; }

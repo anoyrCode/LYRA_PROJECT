@@ -86,6 +86,20 @@ Diukur dari mockup 1672×941:
   ~y300), "TEKAN UNTUK BICARA" (~y345), mic + waveform (~y380–435), pintasan
   papan tik (~y458), jalur dengar/pahami/kerjakan (~y476–516), kartu LYRA
   BRIEF (~y530–785), chip "COBA UCAPKAN" (~y800–875).
+
+  **Diameter cincin orb: 295px** pada kanvas 941 tinggi — diukur ulang dari
+  PNG-nya 2026-09-09 dengan memindai garis mendatar di y=204 (`ukur_orb`),
+  bukan ditaksir. Itu 31,3% dari tinggi kanvas, tapi CSS-nya memakai **35vh**
+  dengan sengaja: jendela browser sungguhan hanya menyisakan ~843px dari
+  layar 941, dan orb satu-satunya elemen yang diukur `vh` sementara panel dan
+  teks di sekitarnya px. Dengan 30vh ia menyusut sendirian jadi 253px dan
+  terlihat kekecilan; 35vh mengembalikannya ke 295px persis seperti mockup.
+
+  Konsekuensi yang diterima: pada layar 941, bagian bawah kolom tengah
+  (kotak ketik dan chip) terpotong ~16px dan harus digulir. Mockup memang
+  tidak muat utuh di jendela browser dengan tinggi nominal yang sama —
+  selisih ~98px itu harus diambil dari suatu tempat, dan diambil dari bagian
+  paling bawah, bukan dari orb.
 - **Kolom kiri:** Status Sistem (~y118–500), Aktivitas Terakhir (~y525–795).
 - **Kolom kanan:** AI Status (~y110–460), Agenda Berikutnya (~y480–645),
   Notifikasi (~y665–870).
