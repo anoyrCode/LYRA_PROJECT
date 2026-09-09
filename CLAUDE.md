@@ -380,6 +380,23 @@ lewat uji sungguhan, bukan lewat pytest. Perintah masukan MEMAAFKAN balasan
 yang tidak datang (kliknya hampir selalu berhasil, halamannya yang pindah);
 `snapshot` tetap melempar. Jangan menghapus batasnya.
 
+**`--allowedTools` bersifat variadic — daftar kosong MENELAN flag
+berikutnya.** `["--allowedTools", *[]]` menghasilkan `--allowedTools` telanjang,
+dan ia memakan `--settings` beserta path-nya. Dibuktikan 2026-09-09 dengan
+claude sungguhan: berkas settings yang tidak ada pun tidak pernah diperiksa,
+sementara perintah identik tanpa `--allowedTools` langsung menolak. Flag itu
+sekarang dihilangkan sama sekali saat daftarnya kosong. `--tools` tidak kena
+karena ia menerima satu nilai — jadi `--tools ""` aman.
+
+**Setiap penambahan aksi baru harus ikut ke `_UCAPAN` di `ear.py`.** Yang tidak
+terdaftar diucapkan sebagai nama internal mentah lewat speaker — "Boleh pakai
+KlikTombol?".
+
+**`websockets.exceptions` butuh impor eksplisit.** Paket itu memuat isinya
+secara malas, jadi `websockets.exceptions.X` setelah `import websockets` saja
+melempar `AttributeError` — dan itu terjadi persis di dalam blok `except` yang
+seharusnya menyelamatkan keadaan.
+
 **Sesi pengemudi kadang menyerah walau tugasnya wajar.** Diukur 2026-09-09
 dengan perintah yang sama tiga kali: dua berhasil (5 dan 6 langkah), satu
 habis di batas 8 langkah. Itu variasi pilihan model, bukan kerusakan — naikkan
