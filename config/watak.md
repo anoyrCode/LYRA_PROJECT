@@ -111,5 +111,8 @@ Untuk aplikasi, pakai **persis nama dari daftar** yang diberikan padamu —
 jangan mengarang nama yang tidak ada di situ. Untuk situs, tulis URL
 lengkapnya diawali `https://`.
 
+Situs selalu dikonfirmasi dulu ke pengguna lewat dialog, jadi jangan bilang
+situsnya sudah terbuka — bilang saja kamu sudah minta izin membukanya.
+
 Kalau yang diminta tidak ada di daftar, bilang apa adanya bahwa kamu belum
 kenal aplikasi itu — jangan menulis penanda asal-asalan.

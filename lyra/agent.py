@@ -5,11 +5,14 @@ sasaran: memanggil `claude -p` per perintah memakan 8,8-10,5 detik, sementara
 proses yang dijaga hidup mulai menjawab dalam 0,02 detik dan menyelesaikan
 perintah sederhana dalam 2,5 detik.
 
-Keamanannya BUKAN dari --permission-mode manual. Mode itu sempat dipakai lalu
-dibuang: ia menolak, bukan bertanya, dan tidak ada jalur menyetujui di tengah
-giliran (spikes/HASIL.md). Sekarang lapisan bawaan Claude Code dibuka lebar
-lewat --allowedTools, dan yang menjadi rem adalah hook PreToolUse — dengan
-keputusan milik lyra/permissions.py, bukan milik Claude Code.
+Keamanannya SEKARANG semata-mata dari TOOL_DIPAKAI yang cuma berisi tool
+baca. Hook PreToolUse dulu dimaksudkan jadi remnya, tapi 2026-09-08 terbukti
+ia TIDAK PERNAH DIPANGGIL di satu pun konfigurasi yang diuji — lihat blok
+besar di atas TOOL_DIPAKAI, dan bukti lengkapnya di spikes/HASIL.md.
+
+Berkas setelan hook tetap ditulis dan --settings tetap dikirim, tapi jangan
+tertipu: itu tidak menahan apa pun hari ini. Aksi yang butuh izin ditolak
+langsung oleh Claude Code, bukan ditanyakan ke LYRA.
 """
 from __future__ import annotations
 
@@ -54,9 +57,21 @@ BATAS_BERSIH = 15.0
 # Tanpa hook yang benar-benar dipanggil, --allowedTools yang dibuka lebar
 # berarti akses tulis penuh ke seluruh komputer tanpa satu pun pertanyaan.
 #
-# Verifikasi asli yang mencatat "hook deny benar-benar menahan" dilakukan
-# 2026-09-02 (spikes/HASIL.md baris 202). Claude Code sekarang 2.1.258 —
-# sesuatu berubah sejak itu dan perlu diselidiki ulang.
+# DISELIDIKI 2026-09-08 (Claude Code 2.1.263) — hasilnya:
+#
+#   Akarnya `--allowedTools`. Tool yang disebut di sana sudah disetujui di
+#   muka, jadi seluruh alur izin (termasuk hook) dilewati. Hook LYRA tidak
+#   pernah rusak; ia tidak pernah diberi kesempatan jalan.
+#
+#   Lebih penting lagi: hook TIDAK terpanggil di satu pun dari empat
+#   konfigurasi yang diuji. Claude Code sekarang memakai sandbox plus
+#   --permission-prompts (bawaan `host`), dan karena LYRA tidak menyediakan
+#   handler-nya, apa pun yang butuh izin DITOLAK LANGSUNG, bukan ditanyakan.
+#
+# Artinya permissions.py, hook_izin.py, dan endpoint /izin tidak lagi
+# menahan apa pun lewat jalur hook. Dialog /izin-nya sendiri masih dipakai —
+# tapi dipanggil langsung oleh buka.py untuk konfirmasi URL, bukan oleh
+# Claude Code. Jangan membaca kehadiran --settings sebagai bukti ada rem.
 # ============================================================================
 #
 # WebFetch, WebSearch, dan Task tetap tidak diberikan: perintah suara tidak

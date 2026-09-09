@@ -7,6 +7,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+def _aman(teks: str) -> str:
+    """Buat teks aman ditaruh di dalam string TOML berkutip ganda.
+
+    Tanpa ini, satu tanda kutip atau backslash di nama aplikasi membuat
+    seluruh berkas konfigurasi tidak bisa diurai — LYRA gagal menyala, bukan
+    sekadar kehilangan satu setelan.
+    """
+    return (teks.replace("\\", "\\\\").replace('"', '\\"')
+            .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"))
+
+
 @dataclass
 class Konfigurasi:
     sumber: Path
@@ -64,8 +75,16 @@ class Konfigurasi:
         # berbackslash, dan menuliskannya mentah ke string TOML biasa membuat
         # berkas ini TIDAK BISA DIBACA LAGI — LYRA gagal menyala sama sekali.
         # Windows sendiri menerima garis miring depan.
+        # Kuncinya ikut dikutip. Berkas ini menyuruh pengguna memakai "nama
+        # yang Anda ucapkan", dan TOML mengizinkan `"google chrome" = "..."`.
+        # Menulis ulang kunci berspasi tanpa kutip merusak berkasnya sama
+        # persis seperti backslash di atas — LYRA gagal menyala.
+        #
+        # Urutannya penting: backslash diubah jadi garis miring LEBIH DULU,
+        # baru sisanya di-escape. Terbalik, escape-nya sendiri yang ikut
+        # terganti.
         apl = ("\n[aplikasi]\n"
-               + "\n".join(f'{n} = "{p.replace(chr(92), "/")}"'
+               + "\n".join(f'"{_aman(n)}" = "{_aman(p.replace(chr(92), "/"))}"'
                            for n, p in self.aplikasi.items())
                + "\n") if self.aplikasi else ""
         isi = f"""[hotkey]

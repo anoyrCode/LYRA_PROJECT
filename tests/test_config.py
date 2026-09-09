@@ -205,3 +205,20 @@ def test_simpan_tidak_merusak_path_windows_berbackslash(tmp_path):
 
     # Harus tetap terbaca, dan tetap menunjuk berkas yang sama.
     assert muat(p).aplikasi["chrome"].lower().endswith("chrome.exe")
+
+
+def test_simpan_mengutip_kunci_aplikasi_berspasi(tmp_path):
+    """Regresi sisi KUNCI, pasangan dari test di atas.
+
+    config/lyra.toml menyebut kunci sebagai "nama yang Anda ucapkan", dan
+    TOML mengizinkan '"google chrome" = "..."'. Menulisnya ulang tanpa kutip
+    membuat berkasnya tidak bisa diurai dan LYRA gagal menyala.
+    """
+    p = tmp_path / "kunci-berspasi.toml"
+    p.write_text(ISI + '\n[aplikasi]\n"google chrome" = "chrome.exe"\n',
+                 encoding="utf-8")
+    konfig = muat(p)
+    tujuan = tmp_path / "proyek-lain"
+    tujuan.mkdir()
+    konfig.set_proyek_aktif(tujuan)
+    assert muat(p).aplikasi == {"google chrome": "chrome.exe"}

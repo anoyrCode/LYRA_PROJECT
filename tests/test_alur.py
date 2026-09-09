@@ -55,6 +55,13 @@ class TampilanPalsu:
         self.tugas = []
         self.kejadian = []
         self.agenda = []
+        self.ditanya = []
+        self.jawab_izin = True
+
+    async def tanya_buka(self, url):
+        self.ditanya.append(url)
+        return self.jawab_izin, ("Diizinkan pengguna." if self.jawab_izin
+                                 else "Ditolak pengguna.")
 
     async def set_status(self, t, keadaan="diam"):
         self.status.append(t)
@@ -404,8 +411,12 @@ async def test_penanda_tidak_pernah_sampai_ke_ringkasan():
 async def test_usulan_buka_dijalankan(monkeypatch):
     """Ujung ke ujung: model mengusulkan lewat penanda, LYRA yang membuka."""
     dibuka = []
-    monkeypatch.setattr(lyra.main.buka, "jalankan",
-                        lambda s, a: dibuka.append((s, a)) or s)
+
+    async def palsu(sasaran, aplikasi, tanya=None):
+        dibuka.append((sasaran, aplikasi))
+        return sasaran
+
+    monkeypatch.setattr(lyra.main.buka, "jalankan", palsu)
 
     diucapkan, ucap = perekam()
     otak = OtakPalsu(Hasil(ringkasan="Chrome-nya udah kebuka.",
@@ -421,8 +432,8 @@ async def test_usulan_buka_dijalankan(monkeypatch):
 
 async def test_usulan_buka_yang_ditolak_tidak_menjatuhkan_giliran(monkeypatch):
     """Model bisa mengusulkan nama yang tidak ada di daftar. Giliran tetap
-    selesai dan jawabannya tetap terucap — penolakan bukan kegagalan LYRA."""
-    def tolak(sasaran, aplikasi):
+    selesai — penolakan bukan kegagalan LYRA."""
+    async def tolak(sasaran, aplikasi, tanya=None):
         raise lyra.main.buka.Ditolak("aplikasi tidak ada di daftar: 'anu'")
 
     monkeypatch.setattr(lyra.main.buka, "jalankan", tolak)
@@ -433,4 +444,83 @@ async def test_usulan_buka_yang_ditolak_tidak_menjatuhkan_giliran(monkeypatch):
 
     await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "buka anu")
 
-    assert diucapkan == ["Beres."]
+    assert diucapkan, "giliran harus tetap selesai dan terdengar"
+
+
+async def test_gagal_buka_tidak_diucapkan_sebagai_keberhasilan(monkeypatch):
+    """Model sudah menulis "udah kebuka" sebelum LYRA mencoba. Kalau
+    gagalnya cuma jadi chip kecil di panel, pengguna mendengar kabar baik
+    untuk sesuatu yang tidak pernah terbuka."""
+    async def tolak(sasaran, aplikasi, tanya=None):
+        raise lyra.main.buka.Ditolak("aplikasi tidak terpasang")
+
+    monkeypatch.setattr(lyra.main.buka, "jalankan", tolak)
+
+    diucapkan, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Chrome-nya udah kebuka.",
+                           detail="Chrome-nya udah kebuka.",
+                           dibuka=["chrome"]))
+
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "buka chrome")
+
+    assert "udah kebuka" not in diucapkan[0].lower()
+    assert "gagal" in diucapkan[0].lower()
+
+
+async def test_penanda_berulang_tidak_membuka_berkali_kali(monkeypatch):
+    """Model yang tersendat bisa mengulang penanda yang sama belasan kali.
+    Baris kembar di catatan gampang dibatalkan; belasan proses tidak."""
+    dibuka = []
+
+    async def palsu(sasaran, aplikasi, tanya=None):
+        dibuka.append(sasaran)
+        return sasaran
+
+    monkeypatch.setattr(lyra.main.buka, "jalankan", palsu)
+
+    _, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Beres.", detail="Beres.",
+                           dibuka=["chrome"] * 12))
+
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "buka chrome")
+
+    assert dibuka == ["chrome"]
+
+
+async def test_banyak_sasaran_berbeda_dibatasi(monkeypatch):
+    dibuka = []
+
+    async def palsu(sasaran, aplikasi, tanya=None):
+        dibuka.append(sasaran)
+        return sasaran
+
+    monkeypatch.setattr(lyra.main.buka, "jalankan", palsu)
+
+    _, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Beres.", detail="Beres.",
+                           dibuka=["a", "b", "c", "d", "e"]))
+
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "buka semua")
+
+    assert len(dibuka) == lyra.main.BATAS_BUKA
+
+
+async def test_url_dikonfirmasi_lewat_dialog(monkeypatch):
+    """Alamat URL sepenuhnya ditentukan model dan bisa membawa data keluar,
+    jadi dialognya harus muncul dan menampilkan URL lengkapnya."""
+    diteruskan = []
+
+    async def palsu(sasaran, aplikasi, tanya=None):
+        diteruskan.append(tanya)
+        return sasaran
+
+    monkeypatch.setattr(lyra.main.buka, "jalankan", palsu)
+
+    _, ucap = perekam()
+    tampilan = TampilanPalsu()
+    otak = OtakPalsu(Hasil(ringkasan="Kebuka.", detail="Kebuka.",
+                           dibuka=["https://youtube.com"]))
+
+    await satu_putaran(otak, tampilan, Konfig(), ucap, "buka youtube")
+
+    assert diteruskan == [tampilan.tanya_buka]

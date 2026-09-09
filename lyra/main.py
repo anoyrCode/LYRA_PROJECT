@@ -17,6 +17,11 @@ from lyra.ui import Tampilan, potong
 AKAR = Path(__file__).resolve().parent.parent
 BERKAS_KONFIG = AKAR / "config" / "lyra.toml"
 
+# Berapa banyak sasaran [BUKA ...] yang dilayani dalam satu giliran. Satu
+# perintah suara yang wajar menyebut satu atau dua hal; sisanya berarti model
+# tersendat, dan tiap kelebihan itu berarti satu proses baru di komputer.
+BATAS_BUKA = 3
+
 
 def _catat(baris: str) -> None:
     berkas = AKAR / "logs" / f"{dt.date.today():%Y-%m-%d}.log"
@@ -226,16 +231,28 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
             _catat(f"CATAT DITOLAK: {e}")
             catatan.tambah("peringatan", f"Usulan ditolak: {e}")
 
-    for sasaran in hasil.dibuka:
+    # Duplikat dibuang dan jumlahnya dibatasi. Model yang tersendat bisa
+    # mengulang penanda yang sama belasan kali, dan tiap pengulangan berarti
+    # satu proses baru — menambah baris kembar di catatan gampang dibatalkan,
+    # dua belas Chrome tidak.
+    diminta = list(dict.fromkeys(hasil.dibuka))[:BATAS_BUKA]
+    gagal: list[str] = []
+    for sasaran in diminta:
         try:
-            buka.jalankan(sasaran, konfig.aplikasi)
+            await buka.jalankan(sasaran, konfig.aplikasi, tampilan.tanya_buka)
             _catat(f"BUKA: {sasaran}")
             catatan.tambah("sukses", f"Dibuka: {potong(sasaran, 48)}")
         except buka.Ditolak as e:
-            # Alasannya sama dengan catat di atas: usulan yang ditolak bukan
-            # kegagalan LYRA. Dicatat supaya terlihat, giliran diteruskan.
+            # Usulan yang ditolak bukan kegagalan LYRA — giliran diteruskan.
+            # Tapi model biasanya sudah menulis "udah kebuka" di kalimat
+            # terakhirnya, jadi diamnya kita akan terdengar sebagai kabar
+            # baik yang salah. Karena itu ringkasannya diperbaiki di bawah.
             _catat(f"BUKA DITOLAK: {e}")
             catatan.tambah("peringatan", f"Tidak dibuka: {e}")
+            gagal.append(str(e))
+
+    if gagal:
+        hasil.ringkasan = f"Gagal buka: {gagal[0]}"
 
     if pertama is not None:
         _latensi_ms = round(pertama * 1000)

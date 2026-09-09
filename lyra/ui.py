@@ -36,6 +36,15 @@ class Tampilan:
         self.laju = laju
         self.nada = nada
 
+    async def tanya_buka(self, url: str) -> tuple[bool, str]:
+        """Tanyakan ke pengguna sebelum membuka sebuah URL.
+
+        Memakai ulang dialog izin yang sudah ada. Alamat URL sepenuhnya
+        ditentukan model, dan alamat bisa membawa data keluar — jadi ini
+        satu-satunya hal di jalur [BUKA ...] yang selalu ditanyakan.
+        """
+        return await self.telinga.tanya_izin("BukaSitus", {"url": url})
+
     async def set_status(self, teks: str, keadaan: str = "diam") -> None:
         await self.telinga.kirim({"keadaan": keadaan, "status": teks})
 

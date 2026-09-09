@@ -80,6 +80,7 @@ _UCAPAN = {
     "Edit": "ubah file di luar proyek",
     "WebFetch": "buka alamat ini",
     "WebSearch": "cari di internet",
+    "BukaSitus": "buka situs ini",
 }
 
 
