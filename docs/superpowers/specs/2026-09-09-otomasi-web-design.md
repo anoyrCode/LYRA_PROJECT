@@ -163,8 +163,16 @@ pengemudi.kerjakan(tujuan, tampilan):
 
 Batas **8 langkah**. Loop yang tersesat adalah loop yang paling boros; lebih
 baik berhenti dan bilang "tombolnya nggak ketemu" daripada meraba sampai 20.
-Dua snapshot berturut-turut yang identik juga menghentikan loop — artinya
-aksinya tidak berpengaruh, dan mengulanginya tidak akan berbeda.
+
+Loop juga berhenti kalau **halaman DAN aksi yang diusulkan sama-sama berulang**
+— itu yang benar-benar berarti mentok.
+
+Versi pertama spec ini menulis aturannya sebagai "dua snapshot identik
+menghentikan loop", dan itu **keliru**; ketahuan saat implementasi karena
+tesnya gagal. Kasus tersering justru halaman yang tampak sama setelah klik
+terakhir, lalu model bilang `[SELESAI]` — penjaga yang cuma melihat halaman
+memotong giliran konfirmasi itu dan melaporkan kegagalan untuk tugas yang
+sebenarnya berhasil.
 
 Selama loop berjalan, tiap langkah dicatat ke `kejadian.py` supaya panel
 Aktivitas di dashboard menunjukkan kemajuannya. Tanpa itu, 20–40 detik terasa

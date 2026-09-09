@@ -17,8 +17,16 @@ browser — pytest tidak menjangkau perilaku Chrome.
 """
 from __future__ import annotations
 
+import asyncio
 import re
+from dataclasses import dataclass
 from urllib.parse import urlparse
+
+# Jeda supaya halaman sempat berubah sebelum snapshot berikutnya. Sengaja
+# BUKAN menunggu "network idle": halaman modern tidak pernah benar-benar diam
+# — iklan, telemetri, dan polling terus jalan — jadi menunggunya berarti
+# menunggu selamanya.
+_JEDA_MUAT = 1.2
 
 # Kata yang membuat sebuah klik perlu ditanyakan lebih dulu.
 #
@@ -127,3 +135,198 @@ def pisahkan(jawaban: str) -> tuple[str, list[tuple[str | None, str]]]:
             baris_bersih.append(sisa.strip())
 
     return "\n".join(baris_bersih).strip(), tugas
+
+
+# Aksi yang boleh disebut sesi pengemudi. Satu penanda per giliran.
+_AKSI = re.compile(
+    r"\[(KLIK|KETIK|PERGI|GULIR|SELESAI|MENYERAH)\b([^\]]*)\]", re.IGNORECASE)
+
+
+@dataclass
+class Aksi:
+    jenis: str                  # klik|ketik|pergi|gulir|selesai|menyerah
+    nomor: int | None = None
+    teks: str = ""
+    enter: bool = False
+
+
+def urai_aksi(jawaban: str) -> Aksi | None:
+    """Ambil SATU aksi dari jawaban pengemudi.
+
+    Mencari penanda, bukan mengurai seluruh jawaban — dan itu bukan
+    kemalasan. Diverifikasi 2026-09-09: sesi claude tanpa tool MENGARANG teks
+    yang menyerupai pemanggilan tool sebelum menyerah (bukti di
+    spikes/HASIL.md). Pengurai yang menuntut jawaban bersih akan gagal di
+    halaman sungguhan.
+
+    Penanda pertama yang menang. Model yang tersendat kadang menulis beberapa
+    sekaligus, dan menjalankan semuanya berarti bertindak di atas halaman yang
+    penomorannya sudah basi begitu aksi pertama berjalan.
+    """
+    cocok = _AKSI.search(jawaban or "")
+    if cocok is None:
+        return None
+    jenis = cocok.group(1).lower()
+    isi = cocok.group(2).strip()
+
+    if jenis in ("selesai", "menyerah"):
+        return Aksi(jenis, teks=isi)
+    if jenis == "gulir":
+        return Aksi("gulir", teks=isi or "bawah")
+    if jenis == "pergi":
+        return Aksi("pergi", teks=isi)
+
+    nomor, _, sisa = isi.partition(" ")
+    if not nomor.isdigit():
+        return None
+    if jenis == "klik":
+        return Aksi("klik", nomor=int(nomor))
+
+    teks, enter = sisa.strip(), False
+    if "|" in teks:
+        kiri, _, kanan = teks.rpartition("|")
+        if kanan.strip().upper() == "ENTER":
+            teks, enter = kiri.strip(), True
+    return Aksi("ketik", nomor=int(nomor), teks=teks, enter=enter)
+
+
+class Pengemudi:
+    """Loop lihat-pikir-tindak. Chrome dan sesi claude disuntikkan dari luar.
+
+    Keduanya disuntikkan supaya tes bisa memalsukannya — cara yang sama sudah
+    dipakai tests/test_alur.py untuk otak dan telinga. Perilaku browser tidak
+    terjangkau pytest, jadi seluruh logika di sini harus bisa diuji tanpa
+    browser sama sekali.
+
+    Chrome maupun sesi claude baru dinyalakan saat tugas pertama datang, lalu
+    dipakai ulang. Menyalakannya per perintah membuang detik yang terasa di
+    alur suara; menyalakannya di awal berarti jendela Chrome nganggur
+    sepanjang hari.
+    """
+
+    def __init__(self, setelan, buat_otak, buat_chrome,
+                 jeda: float = _JEDA_MUAT):
+        # `jeda` bisa dinolkan oleh tes. Tanpa itu satu berkas tes
+        # menghabiskan sebelas detik hanya untuk tidur, dan seluruh suite
+        # ini selesai dalam empat belas detik.
+        self.setelan = setelan
+        self._jeda = jeda
+        self._buat_otak = buat_otak
+        self._buat_chrome = buat_chrome
+        self._otak = None
+        self._chrome = None
+
+    async def kerjakan(self, url_awal: str | None, tujuan: str,
+                       tampilan, catatan) -> str:
+        """Kerjakan satu tugas web, kembalikan kalimat untuk diucapkan.
+
+        TIDAK melempar untuk kegagalan biasa: janji satu_putaran() adalah LYRA
+        selalu kembali menunggu pemicu berikutnya, apa pun yang gagal. Yang
+        keluar dari sini selalu kalimat yang layak diucapkan lewat speaker.
+        Kegagalan browser yang sesungguhnya tetap naik sebagai chrome.TidakBisa
+        dan ditangani main.py.
+        """
+        if self._chrome is None:
+            self._chrome = self._buat_chrome()
+        if self._otak is None:
+            self._otak = self._buat_otak()
+            await self._otak.nyalakan()
+
+        await self._chrome.nyalakan()
+
+        # URL awal datang dari sesi utama, jadi ia karangan model sama seperti
+        # [BUKA https://...] — dan alamat bisa membawa data keluar. Aturan
+        # berdiri di CLAUDE.md berlaku penuh: tidak ada cara bertanya berarti
+        # tidak dibuka.
+        if url_awal:
+            boleh, alasan = await tampilan.tanya_buka(url_awal)
+            if not boleh:
+                return f"Nggak jadi dibuka, {alasan}"
+            await self._chrome.pergi(url_awal)
+            await asyncio.sleep(self._jeda)
+
+        perintah = (f"Tujuan pengguna: {tujuan}\n\n"
+                    "Pilih SATU aksi berikutnya.")
+        sebelumnya = None
+
+        for langkah in range(self.setelan.langkah_maks):
+            blok, elemen, url = await self._chrome.snapshot()
+
+            catatan.tambah("info", f"Web langkah {langkah + 1}")
+            await tampilan.set_kejadian(catatan)
+
+            hasil = await self._otak.jalankan(f"{perintah}\n\n{blok}")
+            aksi = urai_aksi(hasil.detail or hasil.ringkasan)
+
+            # Mentok = halaman DAN aksinya sama-sama berulang. Memakai
+            # halamannya saja SALAH, dan sempat ditulis begitu: kasus tersering
+            # justru halaman yang mirip setelah klik terakhir, lalu model bilang
+            # SELESAI — penjaga yang cuma melihat halaman memotong giliran
+            # konfirmasi itu dan melaporkan kegagalan untuk tugas yang berhasil.
+            if (blok, aksi) == sebelumnya:
+                return "Halamannya nggak berubah, aku berhenti dulu."
+            sebelumnya = (blok, aksi)
+
+            if aksi is None:
+                # Satu giliran yang ngelantur tidak boleh membatalkan tugas.
+                # Snapshot berikutnya akan menyodorkan daftarnya lagi.
+                perintah = ("Jawab HANYA dengan satu penanda aksi. "
+                            f"Tujuan pengguna: {tujuan}")
+                continue
+            if aksi.jenis == "selesai":
+                return aksi.teks or "Sudah selesai."
+            if aksi.jenis == "menyerah":
+                return aksi.teks or "Aku nggak nemu caranya."
+
+            berhenti = await self._satu_aksi(aksi, elemen, url, tampilan)
+            if berhenti is not None:
+                return berhenti
+            await asyncio.sleep(self._jeda)
+
+        return "Udah aku coba beberapa langkah, tapi belum ketemu."
+
+    async def _satu_aksi(self, aksi, elemen, url, tampilan) -> str | None:
+        """Jalankan satu aksi. Kembalikan kalimat kalau loop harus berhenti."""
+        if aksi.jenis == "gulir":
+            await self._chrome.gulir(aksi.teks)
+            return None
+
+        if aksi.jenis == "pergi":
+            if lintas_domain(url, aksi.teks):
+                boleh, alasan = await tampilan.tanya_buka(aksi.teks)
+                if not boleh:
+                    return f"Nggak jadi pindah, {alasan}"
+            await self._chrome.pergi(aksi.teks)
+            return None
+
+        # Klik dan ketik: nomornya harus ada di daftar yang LYRA susun sendiri.
+        # Nomor karangan bukan kegagalan — snapshot berikutnya akan menyodorkan
+        # daftarnya lagi, dan batas langkah yang menutup kalau model ngotot.
+        if not aksi.nomor or aksi.nomor > len(elemen):
+            return None
+        el = elemen[aksi.nomor - 1]
+
+        if aksi.jenis == "klik":
+            label = el.get("label", "")
+            if tombol_berbahaya(label):
+                boleh, alasan = await tampilan.tanya_klik(label, url)
+                if not boleh:
+                    return f"Nggak jadi diklik, {alasan}"
+            await self._chrome.klik(el)
+            return None
+
+        await self._chrome.ketik(el, aksi.teks, aksi.enter)
+        return None
+
+    async def matikan(self) -> None:
+        """Wajib dipanggil saat LYRA berhenti.
+
+        Tanpa ini Chrome tertinggal hidup beserta renderer dan GPU-nya —
+        sepuluh proses per peluncuran, diukur 2026-09-09.
+        """
+        if self._chrome is not None:
+            await self._chrome.matikan()
+            self._chrome = None
+        if self._otak is not None:
+            await self._otak.matikan()
+            self._otak = None
