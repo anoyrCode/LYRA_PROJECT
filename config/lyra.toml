@@ -54,3 +54,26 @@ notepad = "notepad.exe"
 vscode = "code"
 kalkulator = "calc.exe"
 explorer = "explorer.exe"
+
+# Otomasi web: "cari lagu X di YouTube terus putar yang pertama".
+#
+# LYRA memakai Chrome dengan profil SENDIRI, terpisah dari Chrome yang Anda
+# pakai sehari-hari. Login yang Anda lakukan di profil itu tersimpan — dan
+# itulah batas keamanannya: yang bisa disentuh LYRA persis sebatas akun yang
+# Anda login-kan di sana. Yang tidak Anda login-kan mustahil ia sentuh.
+#
+# JANGAN login-kan akun bank atau dompet digital di profil itu. Rem terakhir
+# untuk tombol berbahaya membaca TEKS TOMBOL, dan teks itu ditulis oleh
+# situsnya sendiri — jadi ia menangkap salah dengar dan kecelakaan, bukan
+# situs yang memusuhi Anda.
+#
+# model: sengaja lebih murah daripada [otak]. Tugasnya mekanis — melihat
+# daftar elemen bernomor lalu memilih satu nomor — dan giliran itu diulang
+# beberapa kali per perintah.
+# langkah_maks: berapa langkah sebelum LYRA menyerah dan bilang apa adanya.
+[web]
+model = "haiku"
+effort = "low"
+profil = "C:/Users/ASUS/AppData/Local/LYRA/chrome"
+port_debug = 9333
+langkah_maks = 8

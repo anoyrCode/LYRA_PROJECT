@@ -19,6 +19,32 @@ def _aman(teks: str) -> str:
 
 
 @dataclass
+class SetelanWeb:
+    """Setelan otomasi web. Semua punya nilai bawaan supaya konfigurasi yang
+    dibuat sebelum fitur ini ada tetap bisa dimuat tanpa disunting.
+
+    Modelnya sengaja BEDA dari [otak]. Tugas sesi pengemudi mekanis — baca
+    daftar elemen bernomor, pilih satu nomor — dan giliran itulah yang diulang
+    berkali-kali per perintah, jadi ia yang paling pantas murah.
+    """
+    model: str = "haiku"
+    effort: str = "low"
+    # Profil Chrome terpisah, BUKAN profil pribadi pengguna. Ini batas
+    # keamanan utama fitur ini: yang bisa disentuh LYRA persis sebatas akun
+    # yang pengguna login-kan sendiri di profil ini. Lihat spec bagian 5.5 —
+    # termasuk kenapa akun bank tidak boleh ada di sana.
+    profil: Path = field(
+        default_factory=lambda: Path.home() / "AppData/Local/LYRA/chrome")
+    # Bukan 9222. Port bawaan CDP sering sudah dipakai alat lain, termasuk
+    # tools/periksa_halaman.py saat menguji halaman LYRA sendiri.
+    port_debug: int = 9333
+    # Loop yang tersesat adalah loop yang paling boros: tiap langkah membayar
+    # satu giliran claude. Lebih baik berhenti dan bilang "tombolnya nggak
+    # ketemu" daripada meraba sampai dua puluh.
+    langkah_maks: int = 8
+
+
+@dataclass
 class Konfigurasi:
     sumber: Path
     kombinasi: str
@@ -43,6 +69,10 @@ class Konfigurasi:
     # Model hanya boleh menyebut KUNCI-nya, tidak pernah path — itu batas
     # keamanan fitur [BUKA ...]. Lihat lyra/buka.py.
     aplikasi: dict[str, str] = field(default_factory=dict)
+    # Otomasi web. Dipisah jadi dataclass sendiri karena isinya tumbuh
+    # bersama-sama dan selalu dipakai bersama-sama — lyra/pengemudi.py
+    # menerima objek ini utuh, bukan lima argumen lepas.
+    web: SetelanWeb = field(default_factory=SetelanWeb)
 
     def set_proyek_aktif(self, path: Path) -> None:
         """Ganti proyek aktif dan simpan ke berkas konfigurasi."""
@@ -87,6 +117,20 @@ class Konfigurasi:
                + "\n".join(f'"{_aman(n)}" = "{_aman(p.replace(chr(92), "/"))}"'
                            for n, p in self.aplikasi.items())
                + "\n") if self.aplikasi else ""
+
+        # PERHATIAN yang sama seperti [lyra] dan [aplikasi] di atas. Ditulis
+        # SELALU, tidak cuma kalau berbeda dari bawaan: berkas ini juga
+        # dokumentasi: pengguna harus bisa melihat setelan yang ada untuk
+        # menyuntingnya. Path lewat as_posix() dengan alasan yang sama seperti
+        # daftar aplikasi — backslash mentah membuat seluruh berkas ini tidak
+        # bisa diurai dan LYRA gagal menyala.
+        w = self.web
+        web = (f"\n[web]\n"
+               f'model = "{_aman(w.model)}"\n'
+               f'effort = "{_aman(w.effort)}"\n'
+               f'profil = "{Path(w.profil).as_posix()}"\n'
+               f"port_debug = {w.port_debug}\n"
+               f"langkah_maks = {w.langkah_maks}\n")
         isi = f"""[hotkey]
 kombinasi = "{self.kombinasi}"
 
@@ -110,8 +154,24 @@ menit_kedaluwarsa = {self.menit_kedaluwarsa}
 [proyek]
 aktif = "{self.proyek_aktif.as_posix()}"
 daftar = [{daftar}]
-{lyra}{apl}"""
+{lyra}{apl}{web}"""
         self.sumber.write_text(isi, encoding="utf-8")
+
+
+def _setelan_web(data: dict) -> SetelanWeb:
+    """Baca bagian [web], jatuh ke bawaan untuk tiap kunci yang tidak ada.
+
+    Per kunci, bukan per bagian: pengguna yang cuma menulis port_debug tetap
+    mendapat model dan batas langkah yang benar.
+    """
+    bawaan = SetelanWeb()
+    return SetelanWeb(
+        model=str(data.get("model", bawaan.model)),
+        effort=str(data.get("effort", bawaan.effort)),
+        profil=Path(data["profil"]) if "profil" in data else bawaan.profil,
+        port_debug=int(data.get("port_debug", bawaan.port_debug)),
+        langkah_maks=int(data.get("langkah_maks", bawaan.langkah_maks)),
+    )
 
 
 def muat(path: Path) -> Konfigurasi:
@@ -149,6 +209,7 @@ def muat(path: Path) -> Konfigurasi:
                if "lyra" in data and "vault" in data["lyra"] else None),
         nama=data.get("lyra", {}).get("nama", ""),
         aplikasi={str(k): str(v) for k, v in data.get("aplikasi", {}).items()},
+        web=_setelan_web(data.get("web", {})),
     )
 
 

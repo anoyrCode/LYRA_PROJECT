@@ -222,3 +222,56 @@ def test_simpan_mengutip_kunci_aplikasi_berspasi(tmp_path):
     tujuan.mkdir()
     konfig.set_proyek_aktif(tujuan)
     assert muat(p).aplikasi == {"google chrome": "chrome.exe"}
+
+
+def test_setelan_web_dibaca_dari_toml(tmp_path):
+    p = tmp_path / "dengan-web.toml"
+    p.write_text(ISI + """
+[web]
+model = "haiku"
+effort = "low"
+profil = "C:/Users/ASUS/AppData/Local/LYRA/chrome"
+port_debug = 9333
+langkah_maks = 8
+""", encoding="utf-8")
+    k = muat(p)
+    assert k.web.model == "haiku"
+    assert k.web.effort == "low"
+    assert k.web.profil == Path("C:/Users/ASUS/AppData/Local/LYRA/chrome")
+    assert k.web.port_debug == 9333
+    assert k.web.langkah_maks == 8
+
+
+def test_setelan_web_punya_nilai_bawaan(berkas):
+    """Konfigurasi yang dibuat sebelum otomasi web ada jangan sampai membuat
+    LYRA gagal menyala."""
+    k = muat(berkas)
+    assert k.web.model == "haiku"
+    assert k.web.langkah_maks == 8
+    assert k.web.port_debug == 9333
+
+
+def test_setelan_web_sebagian_memakai_bawaan_untuk_sisanya(tmp_path):
+    p = tmp_path / "web-sebagian.toml"
+    p.write_text(ISI + '\n[web]\nport_debug = 9444\n', encoding="utf-8")
+    k = muat(p)
+    assert k.web.port_debug == 9444
+    assert k.web.model == "haiku"
+
+
+def test_simpan_mempertahankan_setelan_web(tmp_path):
+    """Regresi yang sudah tiga kali kena — vault, nama, lalu [aplikasi]:
+    _simpan() menulis ulang SELURUH berkas dari field dataclass, jadi bagian
+    yang cuma ditambahkan ke muat() lenyap diam-diam begitu pengguna
+    mengganti proyek aktif."""
+    p = tmp_path / "web-simpan.toml"
+    p.write_text(ISI + '\n[web]\nport_debug = 9444\nlangkah_maks = 5\n',
+                 encoding="utf-8")
+    k = muat(p)
+    baru = tmp_path / "proyek-lain"
+    baru.mkdir()
+    k.set_proyek_aktif(baru)
+
+    ulang = muat(p)
+    assert ulang.web.port_debug == 9444
+    assert ulang.web.langkah_maks == 5
