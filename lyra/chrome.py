@@ -35,6 +35,11 @@ import websockets
 from lyra import halaman
 from lyra.config import SetelanWeb
 
+# Berapa lama menunggu balasan satu perintah CDP. Perintah yang wajar
+# dijawab dalam milidetik; yang lewat dari ini berarti balasannya memang
+# tidak akan datang. Lihat _CDP.kirim().
+BATAS_CDP = 10.0
+
 _KANDIDAT = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
@@ -84,17 +89,35 @@ class _CDP:
         self._ws = ws
         self._nomor = 0
 
-    async def kirim(self, metode: str, params: dict | None = None) -> dict:
+    async def kirim(self, metode: str, params: dict | None = None,
+                    batas: float = BATAS_CDP) -> dict:
+        """Kirim satu perintah dan tunggu balasannya, dengan BATAS WAKTU.
+
+        Batasnya bukan kehati-hatian berlebihan. Ditemukan 2026-09-09 lewat
+        uji sungguhan: Chrome tidak selalu membalas Input.dispatchMouseEvent
+        kalau klik itu memicu navigasi — ACK-nya hilang bersama renderer lama.
+        Versi pertama menunggu selamanya, dan satu klik seperti itu membekukan
+        seluruh giliran LYRA secara permanen. Setiap penantian lain di jalur
+        ini sudah berbatas; ini satu-satunya yang tidak, dan itulah yang kena.
+        """
         self._nomor += 1
         saya = self._nomor
-        await self._ws.send(json.dumps(
-            {"id": saya, "method": metode, "params": params or {}}))
-        # Balasan bercampur dengan event (Page.loadEventFired dan kawan-kawan),
-        # jadi id-nya yang dicocokkan, bukan urutannya.
-        while True:
-            balasan = json.loads(await self._ws.recv())
-            if balasan.get("id") == saya:
-                return balasan
+        try:
+            await asyncio.wait_for(
+                self._ws.send(json.dumps(
+                    {"id": saya, "method": metode, "params": params or {}})),
+                timeout=batas)
+            # Balasan bercampur dengan event, jadi id-nya yang dicocokkan,
+            # bukan urutannya. Batas waktunya untuk seluruh penantian, bukan
+            # per pesan: aliran event yang ramai tidak boleh memperpanjangnya
+            # tanpa batas.
+            async with asyncio.timeout(batas):
+                while True:
+                    balasan = json.loads(await self._ws.recv())
+                    if balasan.get("id") == saya:
+                        return balasan
+        except (asyncio.TimeoutError, TimeoutError) as e:
+            raise TidakBisa(f"{metode} tidak dijawab browser") from e
 
 
 class Chrome:
@@ -182,31 +205,47 @@ class Chrome:
             data["url"], data["judul"], data["elemen"], data["teks"])
         return blok, dipakai, data["url"]
 
+    async def _masukan(self, metode: str, params: dict) -> None:
+        """Kirim perintah masukan, dan MAAFKAN kalau balasannya tidak datang.
+
+        Beda perlakuan dari snapshot, dan alasannya bukan kelonggaran: klik
+        yang tidak di-ACK hampir selalu berarti kliknya BERHASIL lalu halaman
+        pindah, sehingga renderer yang seharusnya membalas sudah tidak ada.
+        Menganggapnya kegagalan berarti membatalkan tugas yang justru sedang
+        berjalan benar. Snapshot berikutnya yang akan menceritakan keadaannya.
+        """
+        try:
+            await self._cdp.kirim(metode, params)
+        except TidakBisa:
+            pass
+
     async def klik(self, el: dict) -> None:
         titik = {"x": el["x"], "y": el["y"], "button": "left", "clickCount": 1}
-        await self._cdp.kirim("Input.dispatchMouseEvent",
-                              {"type": "mousePressed", **titik})
-        await self._cdp.kirim("Input.dispatchMouseEvent",
-                              {"type": "mouseReleased", **titik})
+        await self._masukan("Input.dispatchMouseEvent",
+                            {"type": "mousePressed", **titik})
+        await self._masukan("Input.dispatchMouseEvent",
+                            {"type": "mouseReleased", **titik})
 
     async def ketik(self, el: dict, teks: str, enter: bool = False) -> None:
         """Klik dulu, baru mengetik: tanpa fokus, insertText jatuh ke elemen
         yang kebetulan aktif — biasanya bukan yang dimaksud."""
         await self.klik(el)
-        await self._cdp.kirim("Input.insertText", {"text": teks})
+        await self._masukan("Input.insertText", {"text": teks})
         if enter:
             for jenis in ("keyDown", "keyUp"):
-                await self._cdp.kirim("Input.dispatchKeyEvent", {
+                await self._masukan("Input.dispatchKeyEvent", {
                     "type": jenis, "key": "Enter", "code": "Enter",
                     "windowsVirtualKeyCode": 13,
                 })
 
     async def pergi(self, url: str) -> None:
-        await self._cdp.kirim("Page.navigate", {"url": url})
+        # Navigasi juga dimaafkan: halaman yang berpindah sebelum balasannya
+        # tiba adalah persis hasil yang diminta.
+        await self._masukan("Page.navigate", {"url": url})
 
     async def gulir(self, arah: str) -> None:
         jarak = -600 if str(arah).lower().startswith("atas") else 600
-        await self._cdp.kirim("Input.dispatchMouseEvent", {
+        await self._masukan("Input.dispatchMouseEvent", {
             "type": "mouseWheel", "x": 300, "y": 300,
             "deltaX": 0, "deltaY": jarak,
         })

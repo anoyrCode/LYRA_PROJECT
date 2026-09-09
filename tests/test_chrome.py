@@ -1,3 +1,7 @@
+import asyncio
+
+import pytest
+
 from lyra import chrome
 from lyra.config import SetelanWeb
 
@@ -101,7 +105,69 @@ async def test_snapshot_menyusun_blok_dari_hasil_skrip():
 async def test_snapshot_halaman_yang_tidak_bisa_dibaca_ditolak_dengan_jelas():
     """Bukan traceback: janji satu_putaran() adalah LYRA selalu kembali
     menunggu pemicu berikutnya."""
-    import pytest
     cdp = CDPPalsu({"Runtime.evaluate": {"result": {}}})
     with pytest.raises(chrome.TidakBisa):
         await _chrome_dengan(cdp).snapshot()
+
+
+# ---------- balasan CDP yang tidak pernah datang ----------
+
+class WSBisu:
+    """WebSocket yang menerima kiriman tapi tidak pernah membalas.
+
+    Meniru perilaku Chrome yang SAH: Input.dispatchMouseEvent tidak selalu
+    di-ACK kalau klik itu memicu navigasi dan renderer-nya ditukar — ACK-nya
+    hilang bersama renderer lama.
+    """
+
+    def __init__(self):
+        self.dikirim = []
+
+    async def send(self, pesan):
+        self.dikirim.append(pesan)
+
+    async def recv(self):
+        await asyncio.sleep(3600)
+
+
+class CDPBisu:
+    """Semua perintah kehabisan waktu, seperti sambungan yang membeku."""
+
+    def __init__(self):
+        self.dipanggil = []
+
+    async def kirim(self, metode, params=None):
+        self.dipanggil.append(metode)
+        raise chrome.TidakBisa(f"{metode} tidak dijawab")
+
+
+async def test_perintah_cdp_tak_dijawab_menyerah_bukan_menggantung():
+    """Ditemukan 2026-09-09 lewat uji sungguhan: satu klik yang tidak di-ACK
+    membekukan seluruh giliran LYRA, permanen, karena penantiannya tanpa
+    batas. Semua penantian lain di jalur ini punya batas."""
+    cdp = chrome._CDP(WSBisu())
+    mulai = asyncio.get_running_loop().time()
+    with pytest.raises(chrome.TidakBisa):
+        await cdp.kirim("Input.dispatchMouseEvent", {}, batas=0.2)
+    assert asyncio.get_running_loop().time() - mulai < 5
+
+
+async def test_klik_tak_diakui_tidak_menjatuhkan_giliran():
+    """Klik yang tidak di-ACK hampir selalu berarti kliknya BERHASIL lalu
+    halaman pindah. Snapshot berikutnya yang akan menceritakan keadaannya —
+    jadi ini diteruskan, bukan digagalkan."""
+    c = chrome.Chrome(SetelanWeb())
+    c._cdp = CDPBisu()
+    await c.klik({"x": 1, "y": 2})          # tidak boleh melempar
+    await c.ketik({"x": 1, "y": 2}, "halo", enter=True)
+    await c.gulir("bawah")
+    await c.pergi("https://a.test")
+
+
+async def test_snapshot_tak_dijawab_melempar_supaya_terlihat():
+    """Beda dari klik: halaman yang tidak bisa dibaca berarti loop tidak punya
+    apa pun untuk dikerjakan, dan pengguna berhak diberi tahu."""
+    c = chrome.Chrome(SetelanWeb())
+    c._cdp = CDPBisu()
+    with pytest.raises(chrome.TidakBisa):
+        await c.snapshot()
