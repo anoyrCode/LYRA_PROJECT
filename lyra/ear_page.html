@@ -741,6 +741,21 @@
   .chip:hover:not(:disabled) { border-color: var(--cyan); color: var(--tulang); }
   .chip:disabled { opacity: .45; cursor: default; }
 
+  /* Jalan masuk kedua selain mikrofon: memperbaiki salah dengar tanpa
+     mengulang seluruh kalimat, dan menguji tanpa mikrofon sama sekali.
+     Sengaja meminjam warna dan lengkung .chip di atas — ini penambahan pada
+     tata letak yang sudah diukur dari mockup, bukan rancangan baru. */
+  .ketik {
+    display: block; width: min(100%, 420px); margin: 0 auto 12px;
+    background: var(--kartu); border: 1px solid var(--tepi);
+    color: var(--tulang); border-radius: 20px; padding: 8px 15px;
+    font-family: inherit; font-size: 12px; text-align: center;
+    transition: border-color .2s;
+  }
+  .ketik::placeholder { color: var(--samar); }
+  .ketik:focus { outline: none; border-color: var(--cyan); }
+  .ketik:disabled { opacity: .45; cursor: default; }
+
   /* ---------- agenda berikutnya ---------- */
 
   .agenda-garis {
@@ -1082,6 +1097,12 @@
   </div>
 
   <div id="chipSaran" hidden>
+    <!-- Kotak ketik di ATAS chip dengan sengaja. Di 1672x941 chip membungkus
+         jadi dua baris dan mendorong apa pun di bawahnya ke luar layar; yang
+         boleh tergeser adalah contohnya, bukan alat masukannya. -->
+    <input id="ketik" class="ketik" type="text" autocomplete="off"
+           placeholder="Ketik perintah, lalu Enter" disabled
+           aria-label="Ketik perintah">
     <div class="chip-judul">Coba ucapkan</div>
     <div class="chip-baris">
       <button class="chip">Apa agenda saya berikutnya?</button>
@@ -1171,6 +1192,7 @@
   const akar     = document.getElementById('akar');
   const keadaanEl= document.getElementById('keadaan');
   const bicaraEl = document.getElementById('bicara');
+  const ketikEl  = document.getElementById('ketik');
   const petunjuk = document.getElementById('petunjuk');
   const aliran   = document.getElementById('aliran');
   const detailEl = document.getElementById('detail');
@@ -1330,6 +1352,19 @@
     const chip = e.target.closest('.chip');
     if (!chip || !ws || ws.readyState !== WebSocket.OPEN) return;
     ws.send(JSON.stringify({ teks: chip.textContent }));
+    keadaan('kerja', 'mengerjakan');
+  });
+
+  /* Kotak ketik: jalan masuk yang sama persis dengan chip dan mikrofon —
+     yang terkirim tetap {teks}, dan giliran "anda" tetap digambar dari
+     pantulan server, bukan dari sini. Jadi tidak ada jalur tampilan kedua
+     yang bisa menyimpang dari jalur suara. */
+  ketikEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const teks = ketikEl.value.trim();
+    if (!teks || !ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ teks }));
+    ketikEl.value = '';
     keadaan('kerja', 'mengerjakan');
   });
 
@@ -1741,15 +1776,19 @@
     ws.onopen = () => {
       siap = true;
       bicaraEl.disabled = !SR;
+      // Kotak ketik tidak bergantung pada SpeechRecognition: justru ini
+      // satu-satunya jalan masuk kalau browsernya tidak mendukung suara.
+      ketikEl.disabled = false;
       keadaan('diam', 'siap');
       petunjuk.innerHTML = SR
         ? `tekan untuk bicara &nbsp;·&nbsp; atau <kbd>${TOMBOL}</kbd>`
-        : 'browser ini tidak mendukung pengenalan suara';
+        : 'browser ini tidak mendukung pengenalan suara — pakai kotak ketik';
     };
 
     ws.onclose = () => {
       siap = false;
       bicaraEl.disabled = true;
+      ketikEl.disabled = true;
       keadaan('putus', 'terputus');
       petunjuk.textContent = 'menyambung ulang…';
       setTimeout(sambung, 1500);
