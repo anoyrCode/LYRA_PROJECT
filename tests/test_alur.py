@@ -699,3 +699,37 @@ async def test_penanda_web_tanpa_pengemudi_tidak_melempar():
     otak = OtakPalsu(Hasil(ringkasan="Oke.", detail="Oke.",
                            web=[(None, "putar video")]))
     await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "putar")
+
+
+async def test_pengemudi_kehabisan_waktu_tidak_mematikan_lyra():
+    """satu_putaran() berjanji tidak pernah melempar keluar. Blok web ada di
+    LUAR try/except besar yang menjaga panggilan otak utama, jadi
+    asyncio.TimeoutError dari giliran pengemudi — sangat mungkin, satu tugas
+    bisa delapan giliran — akan lolos, menjatuhkan while True di jalankan(),
+    dan mematikan seluruh sesi pengguna gara-gara satu langkah browser."""
+    diucapkan, ucap = perekam()
+    tampilan = TampilanPalsu()
+    p = PengemudiPalsu(galat=asyncio.TimeoutError())
+    otak = OtakPalsu(Hasil(ringkasan="Bentar.", detail="Bentar.",
+                           web=[(None, "putar video")]))
+
+    await satu_putaran(otak, tampilan, Konfig(), ucap, "putar video",
+                       pengemudi_web=p)
+
+    assert tampilan.status[-1] == "siap"
+    assert diucapkan
+
+
+async def test_pengemudi_galat_tak_terduga_tidak_mematikan_lyra():
+    """ConnectionClosed dari websockets juga bukan Ditolak maupun TidakBisa."""
+    diucapkan, ucap = perekam()
+    tampilan = TampilanPalsu()
+    p = PengemudiPalsu(galat=RuntimeError("sambungan browser putus"))
+    otak = OtakPalsu(Hasil(ringkasan="Bentar.", detail="Bentar.",
+                           web=[(None, "putar video")]))
+
+    await satu_putaran(otak, tampilan, Konfig(), ucap, "putar video",
+                       pengemudi_web=p)
+
+    assert tampilan.status[-1] == "siap"
+    assert diucapkan

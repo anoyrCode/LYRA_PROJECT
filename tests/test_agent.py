@@ -498,3 +498,21 @@ def test_otak_utama_tidak_berubah():
     assert perintah[perintah.index("--tools") + 1] == "Read,Glob,Grep"
     assert perintah[perintah.index("--model") + 1] == "haiku"   # dari konfig
     assert perintah[perintah.index("--effort") + 1] == "medium"
+
+
+def test_pengemudi_tanpa_tool_tidak_menelan_flag_sesudahnya():
+    """Regresi terverifikasi 2026-09-09: "--allowedTools" bersifat variadic,
+    jadi daftar kosong membuatnya memakan "--settings" beserta path-nya.
+    Dibuktikan lewat claude sungguhan — berkas settings yang tidak ada pun
+    tidak pernah diperiksa, tanda flag-nya memang tertelan."""
+    perintah = Otak(KonfigPalsu(None), tools=[]).susun_perintah()
+    assert "--allowedTools" not in perintah
+    # --settings harus tetap utuh dan bersebelahan dengan path-nya.
+    i = perintah.index("--settings")
+    assert perintah[i + 1].endswith("hook.settings.json")
+
+
+def test_sesi_utama_tetap_mengirim_allowedtools():
+    perintah = Otak(KonfigPalsu(None)).susun_perintah()
+    i = perintah.index("--allowedTools")
+    assert perintah[i + 1:i + 4] == ["Read", "Glob", "Grep"]

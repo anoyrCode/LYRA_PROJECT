@@ -334,6 +334,17 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
             _catat(f"WEB GAGAL: {e}")
             catatan.tambah("peringatan", f"Otomasi web gagal: {e}")
             hasil.ringkasan = f"Browsernya nggak bisa dipakai, {e}"
+        except Exception as e:
+            # Blok ini ada DI LUAR try/except besar yang menjaga panggilan
+            # otak utama, jadi apa pun yang lolos di sini menjatuhkan
+            # `while True` di jalankan() dan mematikan seluruh sesi pengguna
+            # gara-gara satu langkah browser. Dua yang paling mungkin:
+            # asyncio.TimeoutError kalau satu giliran pengemudi lewat batas
+            # waktu, dan ConnectionClosed kalau sambungan CDP putus.
+            # Janji docstring satu_putaran() berlaku di sini juga.
+            _catat(f"WEB GAGAL TAK TERDUGA: {e!r}")
+            catatan.tambah("peringatan", f"Otomasi web gagal: {type(e).__name__}")
+            hasil.ringkasan = "Otomasi webnya gagal di tengah jalan."
 
     if pertama is not None:
         _latensi_ms = round(pertama * 1000)

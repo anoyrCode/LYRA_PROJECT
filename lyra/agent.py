@@ -340,7 +340,13 @@ jangan mengarang. Untuk situs web, tulis URL lengkapnya dengan https://.""")
             # Jangan pernah memakai --permission-mode bypassPermissions di
             # sini: itu melewati hook sepenuhnya, jadi remnya hilang tanpa
             # tanda apa pun. Terbukti saat pengujian (spikes/HASIL.md).
-            "--allowedTools", *self._tools,
+            # Dihilangkan sama sekali kalau daftarnya kosong. "--allowedTools"
+            # bersifat variadic, jadi tanpa nilai ia MEMAKAN flag berikutnya
+            # beserta argumennya — sesi pengemudi berjalan tanpa --settings
+            # tanpa satu pun tanda. Dibuktikan 2026-09-09 dengan claude
+            # sungguhan: berkas settings yang tidak ada pun tidak pernah
+            # diperiksa. "--tools" tidak kena karena ia menerima satu nilai.
+            *(["--allowedTools", *self._tools] if self._tools else []),
             "--settings", str(self._berkas_hook),
             "--verbose",
             "--model", self._model,
