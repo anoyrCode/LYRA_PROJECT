@@ -603,3 +603,99 @@ async def test_daftar_aplikasi_ikut_ke_otak(monkeypatch):
 
     assert "Spotify" in otak.diterima[0]
     assert tampilan.ucapan == ["ada aplikasi spotify nggak?"]
+
+
+# ---------- otomasi web ----------
+
+class PengemudiPalsu:
+    def __init__(self, kalimat="Videonya udah diputar.", galat=None):
+        self.dipanggil = []
+        self._kalimat = kalimat
+        self._galat = galat
+
+    async def kerjakan(self, url_awal, tujuan, tampilan, catatan):
+        self.dipanggil.append((url_awal, tujuan))
+        if self._galat is not None:
+            raise self._galat
+        return self._kalimat
+
+
+async def test_penanda_web_memanggil_pengemudi():
+    diucapkan, ucap = perekam()
+    tampilan = TampilanPalsu()
+    p = PengemudiPalsu()
+    otak = OtakPalsu(Hasil(ringkasan="Bentar ya.", detail="Bentar ya.",
+                           web=[(None, "putar video")]))
+
+    await satu_putaran(otak, tampilan, Konfig(), ucap, "putar video",
+                       pengemudi_web=p)
+
+    assert p.dipanggil == [(None, "putar video")]
+    # Yang diucapkan adalah kalimat penutup pengemudi, bukan kalimat pembuka
+    # sesi utama — kalau tidak, pengguna mendengar kabar sebelum kerjanya.
+    assert diucapkan == ["Videonya udah diputar."]
+    assert tampilan.jawaban[-1] == "Videonya udah diputar."
+
+
+async def test_url_awal_diteruskan_ke_pengemudi():
+    _, ucap = perekam()
+    p = PengemudiPalsu()
+    otak = OtakPalsu(Hasil(
+        ringkasan="Bentar.", detail="Bentar.",
+        web=[("https://youtube.test/results?q=anjing", "putar")]))
+
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "putar lagu",
+                       pengemudi_web=p)
+
+    assert p.dipanggil == [("https://youtube.test/results?q=anjing", "putar")]
+
+
+async def test_penanda_web_kedua_diabaikan():
+    """Dua tugas browser berebut satu Chrome adalah cara paling mudah membuat
+    keduanya gagal separuh jalan."""
+    _, ucap = perekam()
+    p = PengemudiPalsu()
+    otak = OtakPalsu(Hasil(ringkasan="Oke.", detail="Oke.",
+                           web=[(None, "tugas satu"), (None, "tugas dua")]))
+
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "dua tugas",
+                       pengemudi_web=p)
+
+    assert p.dipanggil == [(None, "tugas satu")]
+
+
+async def test_pengemudi_gagal_tidak_menjatuhkan_putaran():
+    """Janji satu_putaran(): apa pun yang gagal, LYRA kembali menunggu pemicu
+    berikutnya."""
+    from lyra import chrome
+
+    diucapkan, ucap = perekam()
+    tampilan = TampilanPalsu()
+    p = PengemudiPalsu(galat=chrome.TidakBisa("Chrome tidak ketemu"))
+    otak = OtakPalsu(Hasil(ringkasan="Bentar.", detail="Bentar.",
+                           web=[(None, "putar video")]))
+
+    await satu_putaran(otak, tampilan, Konfig(), ucap, "putar video",
+                       pengemudi_web=p)
+
+    assert diucapkan and "Chrome tidak ketemu" in diucapkan[-1]
+    assert tampilan.status[-1] == "siap"
+
+
+async def test_tanpa_penanda_web_pengemudi_tidak_disentuh():
+    """Loop hanya menyala kalau penandanya muncul — tidak pernah spekulatif.
+    Disiplin yang sama dengan konteks_aplikasi()."""
+    _, ucap = perekam()
+    p = PengemudiPalsu()
+    await satu_putaran(OtakPalsu(), TampilanPalsu(), Konfig(), ucap, "halo",
+                       pengemudi_web=p)
+    assert p.dipanggil == []
+
+
+async def test_penanda_web_tanpa_pengemudi_tidak_melempar():
+    """Jalur masuk yang lupa meneruskan pengemudi_web tidak boleh membuat
+    seluruh giliran mati."""
+    _, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Oke.", detail="Oke.",
+                           web=[(None, "putar video")]))
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "putar")

@@ -8,7 +8,8 @@ import sys
 import time
 from pathlib import Path
 
-from lyra import agenda, aplikasi, buka, catat, kejadian, sistem, tugas
+from lyra import (agenda, aplikasi, buka, catat, chrome, kejadian, pengemudi,
+                  sistem, tugas)
 from lyra.agent import Otak
 from lyra.config import muat, periksa_api_key
 from lyra.ear import PortTerpakai, Telinga
@@ -201,7 +202,7 @@ async def _segarkan_ringkasan(tampilan, konfig, otak, mulai_proses) -> None:
 
 
 async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
-                       catatan=None) -> None:
+                       catatan=None, pengemudi_web=None) -> None:
     """Kerjakan satu perintah lalu jawab.
 
     Menerima teks yang sudah terdengar, dari jalur mana pun — hotkey maupun
@@ -309,6 +310,31 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
     if gagal:
         hasil.ringkasan = f"Gagal buka: {gagal[0]}"
 
+    # Otomasi web. Satu perintah menjalankan satu tugas: model yang tersendat
+    # bisa menulis penanda berkali-kali, dan dua tugas browser yang berebut
+    # satu Chrome adalah cara paling mudah membuat keduanya gagal separuh
+    # jalan. Yang diucapkan di bawah jadi kalimat penutup pengemudi, bukan
+    # kalimat pembuka sesi utama — kalau tidak, pengguna mendengar kabar
+    # sebelum kerjanya benar-benar terjadi.
+    if hasil.web and pengemudi_web is not None:
+        if len(hasil.web) > 1:
+            catatan.tambah("peringatan", "Cuma satu tugas web per perintah")
+        url_awal, tujuan = hasil.web[0]
+        await tampilan.set_status("mengemudikan browser", "kerja")
+        _catat(f"WEB: {tujuan}")
+        try:
+            hasil.ringkasan = await pengemudi_web.kerjakan(
+                url_awal, tujuan, tampilan, catatan)
+            catatan.tambah("sukses", f"Web: {potong(hasil.ringkasan, 48)}")
+        except (pengemudi.Ditolak, chrome.TidakBisa) as e:
+            # Bukan kegagalan LYRA, jadi giliran tetap diteruskan. Tapi model
+            # biasanya sudah menulis "bentar aku bukain" di kalimat
+            # terakhirnya, jadi diamnya kita akan terdengar seperti kabar baik
+            # yang salah — karena itu ringkasannya diganti, bukan dibiarkan.
+            _catat(f"WEB GAGAL: {e}")
+            catatan.tambah("peringatan", f"Otomasi web gagal: {e}")
+            hasil.ringkasan = f"Browsernya nggak bisa dipakai, {e}"
+
     if pertama is not None:
         _latensi_ms = round(pertama * 1000)
 
@@ -357,6 +383,24 @@ async def jalankan() -> None:
     otak = Otak(konfig)
     await otak.nyalakan()
     mulai_proses = dt.datetime.now()
+
+    # Dibuat sekarang tapi belum menyalakan apa pun: Chrome dan sesi claude
+    # kedua baru menyala saat perintah web pertama datang. Jendela Chrome
+    # nganggur sepanjang hari lebih mengganggu daripada tiga detik sekali.
+    #
+    # Sesi pengemudi dilahirkan TANPA tool dan dengan watak sendiri. Isi
+    # halaman adalah masukan tak tepercaya yang masuk ke promptnya, jadi ia
+    # tidak boleh tahu vault, proyek aktif, atau apa pun tentang pengguna.
+    pengemudi_web = pengemudi.Pengemudi(
+        konfig.web,
+        buat_otak=lambda: Otak(
+            konfig,
+            watak=Path(konfig.sumber).parent / "watak_web.md",
+            model=konfig.web.model,
+            effort=konfig.web.effort,
+            tools=[]),
+        buat_chrome=lambda: chrome.Chrome(konfig.web),
+    )
 
     print(f"\n  LYRA siap.")
     print(f"  Buka {telinga.alamat_halaman} di Chrome, izinkan mikrofon.")
@@ -448,7 +492,7 @@ async def jalankan() -> None:
                 _catat("SESI: konteks dibuang karena kedaluwarsa")
                 catatan.tambah("info", "Konteks dibuang: sesi kedaluwarsa")
             await satu_putaran(otak, tampilan, konfig, tampilan.ucapkan, teks,
-                               catatan)
+                               catatan, pengemudi_web=pengemudi_web)
             await _segarkan_ringkasan(tampilan, konfig, otak, mulai_proses)
             terakhir = loop.time()
     finally:
@@ -456,6 +500,10 @@ async def jalankan() -> None:
         penyapa.cancel()
         pendengar.berhenti()
         await otak.matikan()
+        # Tanpa ini Chrome tertinggal hidup setelah LYRA mati,
+        # beserta renderer dan GPU-nya — sepuluh proses per
+        # peluncuran, diukur 2026-09-09.
+        await pengemudi_web.matikan()
         await telinga.tutup()
 
 
