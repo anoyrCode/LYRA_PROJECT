@@ -43,12 +43,30 @@ def _folder_start_menu() -> list[Path]:
     return folder
 
 
+# Nama ini ditulis oleh PEMASANG PROGRAM, bukan oleh pengguna maupun LYRA,
+# lalu ditempelkan ke dalam prompt. Karakter di bawah ini bisa menutup blok
+# data lebih awal atau menyamar jadi penanda, sehingga teks pilihan pemasang
+# terbaca sebagai perintah. Setiap masukan tak tepercaya lain di proyek ini
+# (catat.py, buka.py) diperiksa sebelum dipakai; ini tidak boleh jadi
+# pengecualian. Contoh nyata di mesin ini: "Grand Theft Auto V Enhanced [7L]".
+_BERBAHAYA = str.maketrans({c: " " for c in "<>[]\r\n"})
+
+
+def _bersihkan_nama(nama: str) -> str:
+    return " ".join(nama.translate(_BERBAHAYA).split())
+
+
 def _dari_pintasan(folder: list[Path]) -> list[str]:
-    """Nama pintasan .lnk, termasuk yang ada di subfolder seperti Adobe/."""
+    """Nama pintasan .lnk, termasuk yang ada di subfolder seperti Adobe/.
+
+    Pintasan "Uninstall ..." dibuang: itu pencopot, bukan aplikasinya, dan
+    ikut menggelembungkan jumlah yang dilaporkan ke pengguna.
+    """
     nama = []
     for f in folder:
         if Path(f).is_dir():
-            nama += [p.stem for p in Path(f).rglob("*.lnk")]
+            nama += [p.stem for p in Path(f).rglob("*.lnk")
+                     if not p.stem.lower().startswith("uninstall")]
     return nama
 
 
@@ -58,17 +76,28 @@ def _dari_registry() -> list[str]:
     Entri tanpa DisplayName (kebanyakan patch dan komponen) dilewati, bukan
     ditebak namanya dari kunci registry-nya.
     """
+    # KEY_WOW64_64KEY supaya daftarnya sama walau LYRA dijalankan dengan
+    # Python 32-bit: tanpa itu WOW64 mengalihkan kedua kunci HKLM ke tampilan
+    # 32-bit, dan semua aplikasi 64-bit hilang diam-diam.
+    akses = winreg.KEY_READ | winreg.KEY_WOW64_64KEY
     nama = []
     for hive, sub in _KUNCI_UNINSTALL:
         try:
-            with winreg.OpenKey(hive, sub) as kunci:
+            with winreg.OpenKey(hive, sub, 0, akses) as kunci:
                 jumlah = winreg.QueryInfoKey(kunci)[0]
                 for i in range(jumlah):
                     try:
-                        with winreg.OpenKey(kunci, winreg.EnumKey(kunci, i)) as sk:
-                            nama.append(winreg.QueryValueEx(sk, "DisplayName")[0])
+                        with winreg.OpenKey(kunci, winreg.EnumKey(kunci, i),
+                                            0, akses) as sk:
+                            nilai = winreg.QueryValueEx(sk, "DisplayName")[0]
                     except OSError:
                         continue          # entri tanpa nama, lewati saja
+                    # QueryValueEx mengembalikan tipe asli registry: REG_SZ
+                    # jadi str, tapi REG_MULTI_SZ jadi list dan REG_BINARY
+                    # jadi bytes. Keduanya membuat set()/sorted() melempar
+                    # TypeError, dan itu menjatuhkan seluruh giliran.
+                    if isinstance(nilai, str):
+                        nama.append(nilai)
         except OSError:
             continue                      # kunci tidak ada di Windows ini
     return nama
@@ -82,4 +111,5 @@ def daftar_terpasang(folder: list[Path] | None = None) -> list[str]:
     membuang justru yang sedang ditanyakan.
     """
     folder = folder if folder is not None else _folder_start_menu()
-    return sorted(set(_dari_pintasan(folder)) | set(_dari_registry()))
+    mentah = set(_dari_pintasan(folder)) | set(_dari_registry())
+    return sorted({b for b in (_bersihkan_nama(n) for n in mentah) if b})

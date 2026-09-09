@@ -528,36 +528,65 @@ async def test_url_dikonfirmasi_lewat_dialog(monkeypatch):
 
 # ---------- daftar aplikasi terpasang disuapkan, bukan dibaca Claude ----------
 
-def test_konteks_aplikasi_disisipkan_saat_ditanya(monkeypatch):
+async def test_konteks_aplikasi_disisipkan_saat_ditanya(monkeypatch):
     monkeypatch.setattr(lyra.main.aplikasi, "daftar_terpasang",
                         lambda: ["Discord", "Spotify"])
-    blok = lyra.main.konteks_aplikasi("di laptop saya ada aplikasi spotify?")
-    assert "<data-lyra>" in blok
+    blok = await lyra.main.konteks_aplikasi("di laptop saya ada aplikasi spotify?")
+    assert "<data-aplikasi>" in blok
     assert "Spotify" in blok and "Discord" in blok
 
 
-def test_konteks_aplikasi_kosong_untuk_perintah_biasa(monkeypatch):
+async def test_blok_aplikasi_tidak_bentrok_dengan_blok_vault(monkeypatch):
+    """agent.py memberi tahu model bahwa TIDAK ADA <data-lyra> berarti tidak
+    ada tugas dan agenda. Kalau daftar aplikasi memakai tag yang sama, satu
+    blok aplikasi terbaca seolah membawa keterangan tugas."""
+    monkeypatch.setattr(lyra.main.aplikasi, "daftar_terpasang",
+                        lambda: ["Discord"])
+    blok = await lyra.main.konteks_aplikasi("aplikasi apa saja")
+    assert "<data-lyra>" not in blok
+
+
+async def test_konteks_aplikasi_kosong_untuk_perintah_biasa(monkeypatch):
     """konteks_vault() sudah menetapkan prinsipnya: perintah biasa tidak perlu
     membawa beban token yang tidak dipakai. Daftar ini ~6 KB."""
     monkeypatch.setattr(lyra.main.aplikasi, "daftar_terpasang",
                         lambda: ["Discord", "Spotify"])
     for biasa in ("perbaiki error di main.py", "tugas apa yang belum selesai",
                   "jam berapa sekarang"):
-        assert lyra.main.konteks_aplikasi(biasa) == ""
+        assert await lyra.main.konteks_aplikasi(biasa) == ""
 
 
-def test_konteks_aplikasi_tidak_terpicu_oleh_buka(monkeypatch):
+async def test_kata_pemicu_dicocokkan_sebagai_kata_utuh(monkeypatch):
+    """Pelajaran yang sama dengan `ls` yang tidak boleh membebaskan `lsof`:
+    tanpa batas kata, perintah koding biasa ikut menyeret 6 KB nama."""
+    monkeypatch.setattr(lyra.main.aplikasi, "daftar_terpasang",
+                        lambda: ["Discord"])
+    for palsu in ("periksa reinstalasi modul ini", "lihat diagraminstalasi"):
+        assert await lyra.main.konteks_aplikasi(palsu) == "", palsu
+
+    # Bentuk berimbuhan yang MEMANG soal aplikasi tetap harus terpicu.
+    for asli in ("aplikasinya apa saja", "sudah terinstall belum",
+                 "program apa yang terpasang"):
+        assert await lyra.main.konteks_aplikasi(asli) != "", asli
+
+
+async def test_konteks_aplikasi_tidak_terpicu_oleh_buka(monkeypatch):
     """"buka chrome" adalah perintah tersering, dan daftar putih [aplikasi]
     sudah ada di system prompt untuk itu. Memicunya di sini cuma menambah
     6 KB di giliran tersibuk."""
     monkeypatch.setattr(lyra.main.aplikasi, "daftar_terpasang",
                         lambda: ["Discord"])
-    assert lyra.main.konteks_aplikasi("buka chrome") == ""
+    assert await lyra.main.konteks_aplikasi("buka chrome") == ""
 
 
-def test_konteks_aplikasi_kosong_kalau_tidak_ada_yang_ketemu(monkeypatch):
+async def test_blok_tetap_dikirim_walau_tidak_ada_yang_terbaca(monkeypatch):
+    """Kalau blok kosong berarti "" , model tidak bisa membedakan "tidak
+    ditanyakan" dari "sudah diperiksa tapi nihil" — lalu menyuruh pengguna
+    mengulang pertanyaan selamanya."""
     monkeypatch.setattr(lyra.main.aplikasi, "daftar_terpasang", lambda: [])
-    assert lyra.main.konteks_aplikasi("aplikasi apa saja yang terpasang") == ""
+    blok = await lyra.main.konteks_aplikasi("aplikasi apa saja yang terpasang")
+    assert "<data-aplikasi>" in blok
+    assert "(0)" in blok
 
 
 async def test_daftar_aplikasi_ikut_ke_otak(monkeypatch):
