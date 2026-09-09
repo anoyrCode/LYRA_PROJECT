@@ -1,0 +1,229 @@
+"""Satu-satunya kode di LYRA yang bicara ke browser.
+
+Chrome-nya BUKAN Chrome pribadi pengguna: profilnya sendiri, di folder
+sendiri. Itu batas keamanan utama fitur otomasi web — yang bisa disentuh LYRA
+persis sebatas akun yang pengguna login-kan di profil itu, dan yang tidak ia
+login-kan mustahil disentuh sekalipun halaman berhasil membajak pengemudi.
+
+Diverifikasi 2026-09-09 di Chrome 152.0.7977.76: profil terpisah dengan
+--remote-debugging-port menjawab 200 dan menyediakan target bertipe "page".
+Bukti di spikes/HASIL.md.
+
+Tiga pelajaran mahal dipindahkan dari tools/periksa_halaman.py:
+
+1. taskkill /T /F, bukan terminate(). terminate() cuma membunuh peluncurnya;
+   renderer dan GPU-nya menumpuk — pernah tersisa 16 proses memakan 1,3 GB,
+   dan itu membuat pengukuran laju terlihat seperti regresi. Diukur lagi saat
+   verifikasi: satu peluncuran Chrome berarti 10 proses.
+2. Navigasi lewat Page.navigate, bukan lewat URL di baris perintah. Daftar
+   target sudah melaporkan URL tujuan sementara dokumennya masih about:blank,
+   jadi skrip sempat dijalankan di halaman kosong.
+3. Ambil target bertipe "page" saja; halaman ekstensi dan omnibox ikut
+   terdaftar. Terlihat lagi saat verifikasi: dari 4 target, hanya satu "page".
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+import subprocess
+import urllib.request
+from pathlib import Path
+
+import websockets
+
+from lyra import halaman
+from lyra.config import SetelanWeb
+
+_KANDIDAT = [
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+]
+
+
+class TidakBisa(Exception):
+    """Browser tidak bisa dipakai. Pesannya ditulis untuk dibaca pengguna."""
+
+
+def cari_chrome() -> str:
+    """Chrome di Windows jarang ada di PATH; cari di lokasi bakunya.
+
+    Diukur 2026-09-09 untuk aplikasi.py: dari lima aplikasi yang dicoba lewat
+    which(), Chrome justru yang tidak ketemu padahal jelas terpasang.
+    """
+    lewat_path = shutil.which("chrome") or shutil.which("chrome.exe")
+    if lewat_path:
+        return lewat_path
+    for k in _KANDIDAT:
+        if Path(k).is_file():
+            return k
+    raise TidakBisa("Chrome tidak ketemu di komputer ini")
+
+
+def susun_baris_perintah(exe: str, setelan: SetelanWeb) -> list[str]:
+    """Dipisah dari nyalakan() supaya bisa diperiksa tanpa menjalankan apa pun.
+
+    TIDAK headless, dan itu disengaja: jendela yang terlihat adalah salah satu
+    dari empat penahan injeksi — pengguna melihat apa yang terjadi selagi
+    terjadi, bukan sesudahnya.
+    """
+    return [
+        exe,
+        f"--remote-debugging-port={setelan.port_debug}",
+        f"--user-data-dir={setelan.profil}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "about:blank",
+    ]
+
+
+class _CDP:
+    """Sambungan DevTools Protocol ke satu tab."""
+
+    def __init__(self, ws):
+        self._ws = ws
+        self._nomor = 0
+
+    async def kirim(self, metode: str, params: dict | None = None) -> dict:
+        self._nomor += 1
+        saya = self._nomor
+        await self._ws.send(json.dumps(
+            {"id": saya, "method": metode, "params": params or {}}))
+        # Balasan bercampur dengan event (Page.loadEventFired dan kawan-kawan),
+        # jadi id-nya yang dicocokkan, bukan urutannya.
+        while True:
+            balasan = json.loads(await self._ws.recv())
+            if balasan.get("id") == saya:
+                return balasan
+
+
+class Chrome:
+    """Satu Chrome yang dijaga hidup antar perintah.
+
+    Dijaga hidup dengan alasan yang sama seperti proses claude di agent.py:
+    menyalakannya per perintah membuang detik yang terasa di alur suara.
+    Tapi tidak dinyalakan sampai perintah web pertama datang — jendela Chrome
+    nganggur sepanjang hari lebih mengganggu daripada tiga detik sekali.
+    """
+
+    def __init__(self, setelan: SetelanWeb):
+        self.setelan = setelan
+        self._proc: subprocess.Popen | None = None
+        self._ws = None
+        self._cdp: _CDP | None = None
+
+    def hidup(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
+
+    async def nyalakan(self) -> None:
+        if self.hidup() and self._cdp is not None:
+            return
+        exe = await asyncio.to_thread(cari_chrome)
+        Path(self.setelan.profil).mkdir(parents=True, exist_ok=True)
+        try:
+            self._proc = await asyncio.to_thread(
+                subprocess.Popen,
+                susun_baris_perintah(exe, self.setelan),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError as e:
+            raise TidakBisa(f"Chrome gagal dinyalakan: {e}") from e
+
+        alamat = await self._tunggu_tab()
+        self._ws = await websockets.connect(alamat, max_size=None)
+        self._cdp = _CDP(self._ws)
+        await self._cdp.kirim("Page.enable")
+        await self._cdp.kirim("Runtime.enable")
+
+    async def _tunggu_tab(self, batas: float = 15.0) -> str:
+        """Alamat WebSocket satu tab yang bisa dikemudikan.
+
+        Tab itu tidak langsung ada saat prosesnya menyala, jadi dicoba
+        berulang alih-alih sekali lalu menyerah.
+        """
+        tenggat = asyncio.get_running_loop().time() + batas
+        galat = "port tidak menjawab"
+        while asyncio.get_running_loop().time() < tenggat:
+            try:
+                for t in await asyncio.to_thread(self._ambil_daftar_target):
+                    if t.get("type") == "page" and t.get("webSocketDebuggerUrl"):
+                        return t["webSocketDebuggerUrl"]
+                galat = "belum ada tab bertipe page"
+            except OSError as e:
+                galat = str(e)
+            await asyncio.sleep(0.3)
+        raise TidakBisa(
+            f"Chrome menyala tapi port {self.setelan.port_debug} tidak bisa "
+            f"dipakai ({galat}). Mungkin ada Chrome lain memakai profil itu.")
+
+    def _ambil_daftar_target(self) -> list[dict]:
+        alamat = f"http://127.0.0.1:{self.setelan.port_debug}/json"
+        with urllib.request.urlopen(alamat, timeout=5) as r:
+            return json.load(r)
+
+    async def snapshot(self) -> tuple[str, list[dict], str]:
+        """Blok <data-web>, elemen yang dinomori, dan URL sekarang.
+
+        Koordinat tengah tiap elemen ikut dibawa daftar kedua; itulah cara
+        "[KLIK 3]" jadi klik sungguhan tanpa selector apa pun.
+        """
+        balasan = await self._cdp.kirim("Runtime.evaluate", {
+            "expression": halaman.SKRIP_PUNGUT,
+            "returnByValue": True,
+            "awaitPromise": True,
+        })
+        nilai = balasan.get("result", {}).get("result", {}).get("value")
+        if not nilai:
+            raise TidakBisa("halamannya nggak bisa dibaca")
+        data = json.loads(nilai)
+        blok, dipakai = halaman.susun(
+            data["url"], data["judul"], data["elemen"], data["teks"])
+        return blok, dipakai, data["url"]
+
+    async def klik(self, el: dict) -> None:
+        titik = {"x": el["x"], "y": el["y"], "button": "left", "clickCount": 1}
+        await self._cdp.kirim("Input.dispatchMouseEvent",
+                              {"type": "mousePressed", **titik})
+        await self._cdp.kirim("Input.dispatchMouseEvent",
+                              {"type": "mouseReleased", **titik})
+
+    async def ketik(self, el: dict, teks: str, enter: bool = False) -> None:
+        """Klik dulu, baru mengetik: tanpa fokus, insertText jatuh ke elemen
+        yang kebetulan aktif — biasanya bukan yang dimaksud."""
+        await self.klik(el)
+        await self._cdp.kirim("Input.insertText", {"text": teks})
+        if enter:
+            for jenis in ("keyDown", "keyUp"):
+                await self._cdp.kirim("Input.dispatchKeyEvent", {
+                    "type": jenis, "key": "Enter", "code": "Enter",
+                    "windowsVirtualKeyCode": 13,
+                })
+
+    async def pergi(self, url: str) -> None:
+        await self._cdp.kirim("Page.navigate", {"url": url})
+
+    async def gulir(self, arah: str) -> None:
+        jarak = -600 if str(arah).lower().startswith("atas") else 600
+        await self._cdp.kirim("Input.dispatchMouseEvent", {
+            "type": "mouseWheel", "x": 300, "y": 300,
+            "deltaX": 0, "deltaY": jarak,
+        })
+
+    async def matikan(self) -> None:
+        """taskkill /T /F, bukan terminate().
+
+        terminate() cuma membunuh peluncurnya. Renderer dan GPU-nya tetap
+        hidup dan menumpuk; diukur saat verifikasi, satu peluncuran Chrome
+        berarti sepuluh proses.
+        """
+        if self._ws is not None:
+            await self._ws.close()
+            self._ws = self._cdp = None
+        if self._proc is not None:
+            await asyncio.to_thread(
+                subprocess.run,
+                ["taskkill", "/PID", str(self._proc.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self._proc = None
