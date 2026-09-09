@@ -75,6 +75,9 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/catat.py` | **Satu-satunya** kode yang menulis ke vault. Lihat keputusan di bawah |
 | `lyra/buka.py` | **Satu-satunya** kode yang menjalankan proses. Model cuma menyebut nama dari daftar, tidak pernah path |
 | `lyra/aplikasi.py` | Mendaftar aplikasi terpasang (Start Menu + registry) untuk disuapkan ke model |
+| `lyra/pengemudi.py` | Loop lihat-pikir-tindak otomasi web; melahirkan sesi claude kedua |
+| `lyra/chrome.py` | **Satu-satunya** kode yang bicara ke browser, lewat DevTools Protocol |
+| `lyra/halaman.py` | Halaman hidup jadi blok `<data-web>`: elemen bernomor, sudah dibersihkan |
 | `lyra/sistem.py` | Metrik CPU/RAM/disk/baterai untuk panel Status Sistem (`psutil`) |
 | `lyra/kejadian.py` | Catatan kejadian sesi — sumber panel Aktivitas dan Notifikasi |
 | `tools/periksa_halaman.py` | Alat dev: kemudikan Chrome headless, evaluasi JS, ambil gambar |
@@ -82,6 +85,7 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `refrensi_desain/refrensi2.png` | Mockup acuan tampilan. Warna dan proporsi diukur dari sini |
 | `config/lyra.toml` | Model, suara, hotkey, proyek aktif |
 | `config/watak.md` | Kepribadian LYRA — teks biasa, boleh diedit bebas |
+| `config/watak_web.md` | Watak sesi pengemudi browser — tidak tahu vault maupun proyek |
 | `config/hook.settings.json` | **Dibuat ulang otomatis** tiap LYRA menyala, jangan disunting manual |
 | `docs/superpowers/specs/` | Spesifikasi desain lengkap dengan alasan tiap keputusan |
 | `docs/superpowers/plans/` | Rencana implementasi per fitur |
@@ -342,6 +346,53 @@ dan ikut dijatuhkan penjaga fps. Ongkosnya diukur di software rendering dengan
 pemuatan halaman terpisah dan berada di dalam derau (±2 fps) — pengukuran
 berurutan dalam satu halaman sempat menunjukkan 18 fps, dan itu artefak.
 
+**Otomasi web memakai NOMOR elemen, bukan selector.** Model cuma boleh
+menyebut angka dari daftar yang `halaman.py` susun sendiri, jadi ia tidak
+punya cara menyentuh elemen yang tidak ditawarkan — batas yang sama persis
+dengan daftar `[aplikasi]` di `buka.py`. Memberi selector bebas membuang
+properti itu seluruhnya. Penomoran di teks dan urutan daftar keluaran wajib
+datang dari saringan yang sama; kalau berbeda, model mengklik elemen yang
+salah tanpa ada yang terlihat gagal.
+
+**Kolom sandi dan kartu tidak pernah dinomori.** Bukan disaring saat
+mengetik — memang tidak dimasukkan ke daftar sejak awal, jadi tidak ada
+penyaring yang perlu dipercaya. Pengguna login sendiri sekali di profil LYRA.
+
+**Chrome untuk otomasi memakai profil sendiri, bukan profil pengguna.** Yang
+bisa disentuh LYRA persis sebatas akun yang di-login-kan di profil itu.
+**Jangan login-kan akun bank di profil itu**: rem terakhir untuk tombol
+berbahaya membaca TEKS TOMBOL, dan teks itu ditulis situsnya sendiri — ia
+menangkap salah dengar dan kecelakaan, bukan situs yang memusuhi pengguna.
+
+**Sesi pengemudi browser tidak punya tool dan tidak tahu apa-apa.** Isi
+halaman adalah masukan tak tepercaya yang masuk ke prompt. Sesi yang
+membacanya sengaja dibuat kosong — tanpa vault, tanpa nama proyek, tanpa
+`Read` — supaya sesi yang dibajak adalah sesi yang tidak bisa berbuat
+apa-apa. Diverifikasi 2026-09-09 bahwa `--tools ""` memang mencabut tool,
+bukan sekadar diterima. Jangan menambahkan tool ke sana "supaya lebih pintar".
+
+**Setiap perintah CDP WAJIB berbatas waktu.** Chrome tidak selalu membalas
+`Input.dispatchMouseEvent` kalau klik itu memicu navigasi — ACK-nya hilang
+bersama renderer lama. Versi pertama `_CDP.kirim()` menunggu selamanya, dan
+satu klik seperti itu membekukan seluruh giliran LYRA secara permanen: tidak
+ada galat, tidak ada jawaban, tidak ada log `HASIL:`. Ditemukan 2026-09-09
+lewat uji sungguhan, bukan lewat pytest. Perintah masukan MEMAAFKAN balasan
+yang tidak datang (kliknya hampir selalu berhasil, halamannya yang pindah);
+`snapshot` tetap melempar. Jangan menghapus batasnya.
+
+**Sesi pengemudi kadang menyerah walau tugasnya wajar.** Diukur 2026-09-09
+dengan perintah yang sama tiga kali: dua berhasil (5 dan 6 langkah), satu
+habis di batas 8 langkah. Itu variasi pilihan model, bukan kerusakan — naikkan
+`[web] langkah_maks` kalau terlalu sering menyerah, dengan sadar bahwa tiap
+langkah membayar satu giliran claude.
+
+**Klien WebSocket terakhir yang menang.** `Telinga._klien` cuma menyimpan satu
+sambungan. Kalau tab Chrome pengguna terbuka dan sebuah skrip uji ikut
+menyambung, siarannya berpindah ke yang terbaru — dan yang lama diam tanpa
+tanda. Ini sempat terlihat seperti LYRA menggantung padahal loop-nya jalan
+terus. Saat menguji lewat WebSocket, percayai `logs/<tanggal>.log`, bukan apa
+yang diterima klien uji.
+
 ## Yang belum selesai
 
 - Perintah suara *"pindah ke proyek …"* dan *"mulai baru"* belum ada —
@@ -360,6 +411,12 @@ berurutan dalam satu halaman sempat menunjukkan 18 fps, dan itu artefak.
   dengan Claude asli (menambah agenda, dan bertanya soal agenda), tapi belum
   pernah dicoba dengan **mikrofon** sungguhan. Coba sendiri: *"tambah tugas
   ... prioritas tinggi"*.
+- Otomasi web sudah diverifikasi ujung-ke-ujung dengan Claude asli lewat
+  jalur WebSocket (buka Wikipedia, ketik di kotak cari, klik hasil), tapi
+  **belum dicoba dengan mikrofon** dan **dialog izinnya belum pernah ditolak
+  oleh manusia sungguhan** — selama pengujian jawabannya selalu otomatis.
+  Coba sendiri: *"cari sejarah komputer di wikipedia terus buka hasil
+  pertama"*, lalu sekali lagi sambil menolak dialognya.
 
 ## Konteks pengguna
 
