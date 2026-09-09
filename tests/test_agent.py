@@ -454,3 +454,47 @@ def test_penanda_web_setengah_diketik_tidak_berkelebat():
     """Regresi yang sudah kena [CATAT] dan [BUKA]: penanda yang belum punya
     "]" lolos pisahkan() dan sempat tergambar di layar."""
     assert "[WEB" not in bersihkan_tumbuh("Oke.\n[WEB cari la")
+
+
+# ---------- sesi pengemudi browser ----------
+
+def test_otak_pengemudi_memakai_watak_model_dan_effort_sendiri(tmp_path):
+    watak = tmp_path / "watak_web.md"
+    watak.write_text("kamu pengemudi browser", encoding="utf-8")
+    perintah = Otak(KonfigPalsu(None), watak=watak, model="haiku",
+                    effort="low", tools=[]).susun_perintah()
+    assert perintah[perintah.index("--model") + 1] == "haiku"
+    assert perintah[perintah.index("--effort") + 1] == "low"
+    assert str(watak) in perintah
+
+
+def test_otak_pengemudi_tidak_pernah_dapat_tool():
+    """Isi halaman adalah masukan tak tepercaya yang masuk ke prompt. Sesi
+    yang membacanya dibuat sekosong mungkin: kalau dibajak, yang dibajak
+    adalah sesi yang tidak bisa berbuat apa-apa.
+
+    Diverifikasi 2026-09-09 bahwa --tools "" memang mencabut tool, bukan
+    sekadar diterima — lihat spikes/HASIL.md."""
+    perintah = Otak(KonfigPalsu(None), tools=[]).susun_perintah()
+    assert perintah[perintah.index("--tools") + 1] == ""
+    for tool in ("Read", "Glob", "Grep", "Bash", "Write", "Edit"):
+        assert tool not in perintah
+
+
+def test_otak_pengemudi_tidak_ikut_menyisipkan_vault(tmp_path):
+    """Pengemudi tidak boleh tahu apa pun yang layak dicuri."""
+    watak = tmp_path / "watak_web.md"
+    watak.write_text("kamu pengemudi browser", encoding="utf-8")
+    konfig = KonfigPalsu(Path("config/watak.md"), sumber=tmp_path / "l.toml",
+                         vault=tmp_path / "vault")
+    otak = Otak(konfig, watak=watak, tools=[])
+    assert otak._siapkan_prompt() == watak
+
+
+def test_otak_utama_tidak_berubah():
+    """Penjaga: parameterisasi untuk pengemudi tidak boleh diam-diam
+    mengubah sesi utama."""
+    perintah = Otak(KonfigPalsu(None)).susun_perintah()
+    assert perintah[perintah.index("--tools") + 1] == "Read,Glob,Grep"
+    assert perintah[perintah.index("--model") + 1] == "haiku"   # dari konfig
+    assert perintah[perintah.index("--effort") + 1] == "medium"

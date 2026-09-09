@@ -213,8 +213,23 @@ def pesan_penolakan(ditolak: list[str]) -> str:
 
 
 class Otak:
-    def __init__(self, konfig: Konfigurasi, port_izin: int | None = None):
+    def __init__(self, konfig: Konfigurasi, port_izin: int | None = None,
+                 watak: Path | None = None, model: str | None = None,
+                 effort: str | None = None,
+                 tools: list[str] | None = None):
+        """`watak`, `model`, `effort`, dan `tools` hanya diisi untuk sesi
+        pengemudi browser (lihat pengemudi.py). Sesi utama memakai bawaan dari
+        konfigurasi, dan perilakunya tidak boleh berubah hanya karena parameter
+        ini ada — ada tes yang menjaganya.
+
+        `tools=[]` berarti benar-benar tanpa tool, bukan "pakai bawaan":
+        pembedaan None vs [] itu yang menjaga sesi pengemudi tetap kosong.
+        """
         self.konfig = konfig
+        self._watak_khusus = watak
+        self._model = model or konfig.model
+        self._effort = effort or konfig.effort
+        self._tools = TOOL_DIPAKAI if tools is None else tools
         self._proc: asyncio.subprocess.Process | None = None
         # Berapa hasil yang masih akan datang tanpa ada yang menunggunya —
         # sisa perintah yang sudah kehabisan waktu. Lihat _bersihkan_sisa().
@@ -236,6 +251,12 @@ class Otak:
         ulang setiap nyalakan()/mulai_baru() — termasuk saat project aktif
         berganti di masa depan.
         """
+        # Sesi pengemudi memakai wataknya sendiri apa adanya: ia TIDAK boleh
+        # tahu vault, proyek aktif, atau daftar aplikasi. Ia tidak memegang
+        # apa pun yang layak dicuri kalau halaman berhasil membajaknya.
+        if self._watak_khusus is not None:
+            return self._watak_khusus
+
         if self.konfig.vault is None and not self.konfig.aplikasi:
             return self.konfig.berkas_watak
 
@@ -310,7 +331,7 @@ jangan mengarang. Untuk situs web, tulis URL lengkapnya dengan https://.""")
             # pengguna — npm bahkan menulis ke folder home. Ini bukan
             # pengetatan opsional; ini menutup kebocoran nyata.
             "--restricted",
-            "--tools", ",".join(TOOL_DIPAKAI),
+            "--tools", ",".join(self._tools),
             # Lapisan izin bawaan sengaja dibuka lebar. Yang menjadi rem
             # adalah hook, karena keputusannya milik LYRA dan bisa dijamin.
             # Membiarkan lapisan bawaan ikut menahan justru berbahaya: aksi
@@ -319,13 +340,13 @@ jangan mengarang. Untuk situs web, tulis URL lengkapnya dengan https://.""")
             # Jangan pernah memakai --permission-mode bypassPermissions di
             # sini: itu melewati hook sepenuhnya, jadi remnya hilang tanpa
             # tanda apa pun. Terbukti saat pengujian (spikes/HASIL.md).
-            "--allowedTools", *TOOL_DIPAKAI,
+            "--allowedTools", *self._tools,
             "--settings", str(self._berkas_hook),
             "--verbose",
-            "--model", self.konfig.model,
+            "--model", self._model,
             # Sebelumnya nilai effort di konfigurasi dibaca tapi tidak pernah
             # dikirim — jadi sesi selalu jalan di tingkat bawaan.
-            "--effort", self.konfig.effort,
+            "--effort", self._effort,
         ]
 
     async def nyalakan(self) -> None:
