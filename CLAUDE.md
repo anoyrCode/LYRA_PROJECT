@@ -39,7 +39,7 @@ yang dijalankan Claude selama sesi pengembangan). Cek dengan
 ## Menguji
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest              # 268 tes, semua harus lulus
+.\.venv\Scripts\python.exe -m pytest              # 281 tes, semua harus lulus
 .\.venv\Scripts\python.exe -m pytest -m "not jaringan"   # tanpa internet
 ```
 
@@ -74,6 +74,7 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/agenda.py` | Kembaran `tugas.py` untuk agenda — satu berkas `<vault>/Agenda.md` |
 | `lyra/catat.py` | **Satu-satunya** kode yang menulis ke vault. Lihat keputusan di bawah |
 | `lyra/buka.py` | **Satu-satunya** kode yang menjalankan proses. Model cuma menyebut nama dari daftar, tidak pernah path |
+| `lyra/aplikasi.py` | Mendaftar aplikasi terpasang (Start Menu + registry) untuk disuapkan ke model |
 | `lyra/sistem.py` | Metrik CPU/RAM/disk/baterai untuk panel Status Sistem (`psutil`) |
 | `lyra/kejadian.py` | Catatan kejadian sesi — sumber panel Aktivitas dan Notifikasi |
 | `tools/periksa_halaman.py` | Alat dev: kemudikan Chrome headless, evaluasi JS, ambil gambar |
@@ -167,6 +168,22 @@ lengkapnya. **Tidak ada cara bertanya berarti tidak dibuka.** Ini merevisi
 keputusan awal "URL bebas tanpa dialog", yang dibuat dengan alasan keliru
 bahwa sandbox browser sudah cukup — sandbox browser tidak menahan
 pengiriman data lewat alamatnya.
+
+**Daftar aplikasi terpasang TIDAK dicari dengan `shutil.which()`.** Ia cuma
+melihat PATH. Diukur 2026-09-09: dari lima aplikasi yang dicoba hanya `code`
+yang ketemu — Chrome pun tidak, padahal jelas terpasang. Yang mewakili
+"terpasang" adalah pintasan `.lnk` di Start Menu (sistem + pengguna) digabung
+`DisplayName` di tiga kunci registry *Uninstall*: 241 nama, 0,09 detik. Lihat
+`aplikasi.py`. (`which()` tetap dipakai di `buka.py`, tapi untuk hal berbeda —
+meresolusi path yang sudah pengguna daftarkan sendiri.)
+
+**Daftar itu hanya disisipkan kalau perintahnya menyangkut aplikasi.**
+Ukurannya ~6 KB, dan `konteks_vault()` sudah menetapkan bahwa perintah biasa
+tidak boleh membawa beban token yang tidak dipakai. Kata "buka" sengaja BUKAN
+pemicu: itu perintah tersering, dan daftar putih `[aplikasi]` sudah ada di
+system prompt untuk keperluan membuka. Konsekuensinya pemicu berbasis kata
+kadang meleset — karena itu `watak.md` melarang model menebak saat blok
+datanya tidak ada.
 
 **Nilai di `[aplikasi]` harus pakai garis miring depan.** `_simpan()` menulis
 nilainya sebagai string TOML biasa, dan backslash mentah di situ membuat
@@ -265,7 +282,9 @@ bisa bekerja lewat suara sejak awal — jalur bacanya tertutup, bukan cuma
 jalur tulisnya.
 
 Jalan keluarnya BUKAN `--add-dir`: itu membuka seluruh vault, termasuk
-catatan pribadi pengguna. Sebagai gantinya `konteks_vault()` di `main.py`
+catatan pribadi pengguna. Ditawarkan lagi ke pengguna 2026-09-09 (setelah
+`Glob` ke luar proyek ditolak dengan cara yang sama) dan **ditolak lagi** —
+batasnya sengaja dipertahankan. Sebagai gantinya `konteks_vault()` di `main.py`
 menyisipkan isi tugas dan agenda ke dalam perintah sebagai blok
 `<data-lyra>`. Claude tidak pernah menyentuh vault, aksesnya tidak melebar,
 dan datanya selalu segar karena dibaca ulang tiap giliran.
