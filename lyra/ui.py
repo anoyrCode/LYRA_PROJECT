@@ -45,6 +45,17 @@ class Tampilan:
         """
         return await self.telinga.tanya_izin("BukaSitus", {"url": url})
 
+    async def tanya_klik(self, label: str, url: str) -> tuple[bool, str]:
+        """Tanyakan sebelum mengklik tombol yang tidak bisa dibatalkan.
+
+        Memakai ulang dialog izin yang sama dengan tanya_buka(). Alamat
+        halamannya ikut dikirim, bukan cuma teks tombolnya: tombol "Bayar" di
+        situs yang benar dan di situs tiruan terlihat sama persis kalau
+        alamatnya disembunyikan.
+        """
+        return await self.telinga.tanya_izin(
+            "KlikTombol", {"tombol": label, "url": url})
+
     async def set_status(self, teks: str, keadaan: str = "diam") -> None:
         await self.telinga.kirim({"keadaan": keadaan, "status": teks})
 

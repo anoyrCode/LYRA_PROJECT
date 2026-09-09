@@ -215,3 +215,12 @@ def test_berkas_tugas_path_relatif_ditanya():
     relatif terhadap cwd proses — itu tidak bisa diandalkan sama sekali."""
     assert periksa("Write", {"file_path": "../Documents/LYRA/Tugas/LYRA.md"},
                    PROYEK, VAULT) is Keputusan.TANYA
+
+
+def test_jelaskan_klik_tombol_menyebut_tombol_dan_alamat():
+    """Teks tombol menjawab "apa yang terjadi", alamat menjawab "di mana".
+    Rem ini tidak berguna tanpa dua-duanya."""
+    teks = jelaskan("KlikTombol",
+                    {"tombol": "Bayar sekarang", "url": "https://toko.test/x"})
+    assert "Bayar sekarang" in teks
+    assert "https://toko.test/x" in teks

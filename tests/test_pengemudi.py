@@ -1,3 +1,5 @@
+import pytest
+
 from lyra import pengemudi
 
 
@@ -57,3 +59,65 @@ def test_pisahkan_menerima_dua_penanda():
     di sini keduanya harus tetap terlihat supaya bisa dilaporkan."""
     _, tugas = pengemudi.pisahkan("[WEB satu]\n[WEB dua]\nOke.")
     assert tugas == [(None, "satu"), (None, "dua")]
+
+
+# ---------- rem keamanan ----------
+
+
+@pytest.mark.parametrize("label", [
+    "Bayar sekarang", "Beli", "Checkout", "Hapus akun", "Kirim pesan",
+    "Transfer", "Konfirmasi pesanan", "Submit", "Delete", "Place order",
+])
+def test_tombol_berbahaya_dikenali(label):
+    assert pengemudi.tombol_berbahaya(label)
+
+
+@pytest.mark.parametrize("label", [
+    "Berikutnya", "Telusuri", "Tutup", "Selengkapnya", "Masuk", "Kembali",
+])
+def test_tombol_biasa_tidak_memicu_dialog(label):
+    assert not pengemudi.tombol_berbahaya(label)
+
+
+def test_tombol_berbahaya_tidak_peka_huruf_besar_kecil():
+    assert pengemudi.tombol_berbahaya("BAYAR SEKARANG")
+
+
+def test_tombol_tanpa_label_tidak_dianggap_berbahaya():
+    assert not pengemudi.tombol_berbahaya("")
+
+
+def test_lintas_domain_terdeteksi():
+    """Tanpa daftar putih domain, ini SATU-SATUNYA yang menahan data keluar:
+    alamat bisa membawa muatan, misalnya ?data=<isi halaman Gmail>."""
+    assert pengemudi.lintas_domain("https://mail.google.test/x",
+                                   "https://penyerang.test/?data=rahasia")
+
+
+def test_domain_sama_tidak_bertanya():
+    assert not pengemudi.lintas_domain("https://youtube.test/a",
+                                       "https://youtube.test/b")
+
+
+def test_www_dianggap_domain_yang_sama():
+    assert not pengemudi.lintas_domain("https://youtube.test/a",
+                                       "https://www.youtube.test/b")
+
+
+def test_subdomain_berbeda_tetap_ditanyakan():
+    """Bertanya lebih sering daripada perlu adalah arah salah yang benar
+    untuk sebuah rem."""
+    assert pengemudi.lintas_domain("https://mail.google.test",
+                                   "https://drive.google.test")
+
+
+def test_halaman_kosong_dianggap_lintas_domain():
+    """Navigasi pertama dari about:blank tetap harus lewat dialog."""
+    assert pengemudi.lintas_domain("about:blank", "https://youtube.test")
+
+
+def test_skema_bukan_http_selalu_ditanyakan():
+    """javascript: dan file: tidak punya host, dan justru itu yang paling
+    perlu dilihat pengguna."""
+    assert pengemudi.lintas_domain("https://a.test", "javascript:alert(1)")
+    assert pengemudi.lintas_domain("https://a.test", "file:///C:/rahasia.txt")

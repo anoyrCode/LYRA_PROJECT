@@ -201,3 +201,38 @@ async def test_sistem_tanpa_baterai_bergaris_bukan_nol():
     kirim = t.terkirim[-1]["sistem"]
     assert kirim["baterai"] == "—"
     assert kirim["baterai_nilai"] is None
+
+
+class TelingaTanya:
+    """Telinga yang mencatat pertanyaan izin dan menjawab sesuai pesanan."""
+
+    def __init__(self, jawaban=(True, "Diizinkan pengguna.")):
+        self.ditanya = []
+        self._jawaban = jawaban
+
+    async def kirim(self, data):
+        pass
+
+    async def tanya_izin(self, aksi, data):
+        self.ditanya.append((aksi, data))
+        return self._jawaban
+
+
+async def test_tanya_klik_menyertakan_tombol_dan_alamat():
+    """Tombol "Bayar" di situs yang benar dan di situs tiruan terlihat sama
+    persis kalau alamatnya disembunyikan."""
+    telinga = TelingaTanya()
+    boleh, _ = await Tampilan(telinga).tanya_klik("Bayar sekarang",
+                                                  "https://toko.test/x")
+    assert boleh
+    aksi, data = telinga.ditanya[-1]
+    assert aksi == "KlikTombol"
+    assert data["tombol"] == "Bayar sekarang"
+    assert data["url"] == "https://toko.test/x"
+
+
+async def test_tanya_klik_meneruskan_penolakan():
+    telinga = TelingaTanya(jawaban=(False, "Ditolak pengguna."))
+    boleh, alasan = await Tampilan(telinga).tanya_klik("Hapus", "https://a.test")
+    assert not boleh
+    assert "olak" in alasan

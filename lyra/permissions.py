@@ -152,6 +152,13 @@ def jelaskan(tool: str, args: dict) -> str:
     berkas = args.get("file_path") or args.get("path")
     if berkas:
         return str(berkas)
+    tombol = args.get("tombol")
+    if tombol:
+        # Keduanya, bukan salah satu: teks tombol menjawab "apa yang terjadi",
+        # alamat menjawab "di mana". Rem klik tidak berguna tanpa dua-duanya —
+        # tombol "Bayar" di situs yang benar dan di situs tiruan terlihat sama.
+        # Diperiksa sebelum cabang url di bawah, yang akan membuang tombolnya.
+        return f'Klik "{tombol}" di {args.get("url") or "halaman ini"}'
     url = args.get("url")
     if url:
         return str(url)
