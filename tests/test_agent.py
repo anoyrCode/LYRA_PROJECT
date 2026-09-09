@@ -1,7 +1,8 @@
 import json
 from pathlib import Path
 
-from lyra.agent import Otak, ambil_ringkasan, cari_claude, pesan_penolakan
+from lyra.agent import (Otak, ambil_ringkasan, bersihkan_tumbuh,
+                        cari_claude, pesan_penolakan)
 
 
 class KonfigPalsu:
@@ -438,3 +439,18 @@ async def test_penanda_tidak_dikirim_ke_tampilan_selagi_tumbuh():
     for teks in terlihat:
         assert "[BUKA" not in teks, f"penanda tergambar: {teks!r}"
         assert "[" not in teks, f"kurung penanda tergambar: {teks!r}"
+
+
+def test_penanda_web_tidak_ikut_terucap():
+    """ambil_ringkasan() mengambil baris TERAKHIR, dan watak.md menyuruh model
+    menaruh kalimat ucapannya di sana. Penanda yang tertinggal akan dibacakan
+    keras-keras lewat speaker."""
+    teks = bersihkan_tumbuh("Oke.\n[WEB cari lagu]\nBentar ya.")
+    assert "[WEB" not in teks
+    assert teks.splitlines()[-1] == "Bentar ya."
+
+
+def test_penanda_web_setengah_diketik_tidak_berkelebat():
+    """Regresi yang sudah kena [CATAT] dan [BUKA]: penanda yang belum punya
+    "]" lolos pisahkan() dan sempat tergambar di layar."""
+    assert "[WEB" not in bersihkan_tumbuh("Oke.\n[WEB cari la")

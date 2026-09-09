@@ -23,7 +23,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lyra import buka, catat
+from lyra import buka, catat, pengemudi
 from lyra.agenda import path_berkas_agenda
 from lyra.config import Konfigurasi
 from lyra.tugas import path_berkas_tugas
@@ -91,6 +91,9 @@ class Hasil:
     # Sasaran "[BUKA ...]" yang sudah dipisahkan dari teks jawaban. Yang
     # memutuskan apakah dijalankan adalah buka.jalankan(), bukan di sini.
     dibuka: list[str] = field(default_factory=list)
+    # Tujuan "[WEB ...]" yang sudah dipisahkan, berpasangan dengan URL awal
+    # kalau model menyertakannya. Yang menjalankannya pengemudi.kerjakan().
+    web: list[tuple[str | None, str]] = field(default_factory=list)
 
 
 def tulis_setelan_hook(tujuan: Path, port: int) -> Path:
@@ -133,8 +136,9 @@ def cari_claude() -> str:
 
 
 # Awal penanda yang mungkin sedang diketik model. Dipakai bersama oleh
-# [CATAT ...] dan [BUKA ...]; keduanya bocor dengan cara yang sama.
-_AWAL_PENANDA = ("[catat", "[buka")
+# [CATAT ...], [BUKA ...] dan [WEB ...]; ketiganya bocor dengan cara yang
+# sama — terlihat berkelebat di layar sebelum jawaban bersih menggantinya.
+_AWAL_PENANDA = ("[catat", "[buka", "[web")
 
 
 def bersihkan_tumbuh(teks: str) -> str:
@@ -150,6 +154,7 @@ def bersihkan_tumbuh(teks: str) -> str:
     """
     teks, _ = catat.pisahkan(teks)
     teks, _ = buka.pisahkan(teks)
+    teks, _ = pengemudi.pisahkan(teks)
 
     # Penanda yang belum selesai diketik belum punya "]", jadi tidak tertangkap
     # pisahkan() di atas. Potong dari kurung pembukanya.
@@ -471,9 +476,11 @@ jangan mengarang. Untuk situs web, tulis URL lengkapnya dengan https://.""")
                 # ada di sana, penanda itu yang akan diucapkan lewat speaker.
                 detail, dicatat = catat.pisahkan(detail)
                 detail, dibuka = buka.pisahkan(detail)
+                detail, web = pengemudi.pisahkan(detail)
                 ringkasan = pesan_penolakan(ditolak) or ambil_ringkasan(detail)
                 return Hasil(ringkasan=ringkasan, detail=detail,
-                             ditolak=ditolak, dicatat=dicatat, dibuka=dibuka)
+                             ditolak=ditolak, dicatat=dicatat,
+                             dibuka=dibuka, web=web)
 
     def hidup(self) -> bool:
         """Apakah proses claude masih berjalan.
