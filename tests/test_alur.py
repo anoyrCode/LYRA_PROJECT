@@ -85,6 +85,22 @@ class Konfig:
     menit_kedaluwarsa = 15
     vault = None
     aplikasi = {"chrome": "chrome.exe"}
+    bahasa_suara = "id"
+
+
+class KonfigJepang(Konfig):
+    suara = "ja-JP-NanamiNeural"
+    bahasa_suara = "ja"
+
+
+def berbahasa_jepang(teks: str) -> bool:
+    """Ada huruf non-latin, dan tidak ada satu pun kata beraksara latin.
+
+    Kata latin yang lolos ke dalam kalimat Jepang tetap terdengar rusak —
+    suara Jepang melafalkannya sebagai bahasa Inggris.
+    """
+    return (any(ord(c) > 127 for c in teks)
+            and not any(c.isascii() and c.isalpha() for c in teks))
 
 
 def perekam():
@@ -733,3 +749,113 @@ async def test_pengemudi_galat_tak_terduga_tidak_mematikan_lyra():
 
     assert tampilan.status[-1] == "siap"
     assert diucapkan
+
+
+# ---------- suara bahasa Jepang, layar tetap bahasa Indonesia ----------
+
+async def test_jepang_mengucapkan_kalimat_ucap_bukan_ringkasan():
+    """Inti fiturnya: layar dan speaker memakai bahasa yang berbeda."""
+    diucapkan, ucap = perekam()
+    tampilan = TampilanPalsu()
+    otak = OtakPalsu(Hasil(ringkasan="Udah kok, typo-nya di baris 34.",
+                           detail="Detail panjang.",
+                           ucapan="直しといたよ、34行目のタイポ。"))
+
+    await satu_putaran(otak, tampilan, KonfigJepang(), ucap, "perbaiki")
+
+    assert diucapkan == ["直しといたよ、34行目のタイポ。"]
+    assert tampilan.jawaban == ["Udah kok, typo-nya di baris 34."]
+
+
+async def test_bahasa_indonesia_tidak_terpengaruh_penanda_ucap():
+    """Saklar mati berarti yang diucapkan tetap ringkasan Indonesianya, walau
+    modelnya kebetulan menulis [UCAP ...]."""
+    diucapkan, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Udah kok.", detail="d",
+                           ucapan="直しといたよ。"))
+
+    await satu_putaran(otak, TampilanPalsu(), Konfig(), ucap, "perbaiki")
+
+    assert diucapkan == ["Udah kok."]
+
+
+async def test_jepang_tanpa_penanda_ucap_memakai_cadangan():
+    """Model kadang lupa. Yang tidak boleh terjadi adalah kalimat Indonesia
+    dibacakan dengan lafal Jepang — itu tidak bisa dimengerti sama sekali."""
+    diucapkan, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Udah kok, typo-nya di baris 34.",
+                           detail="d"))
+
+    await satu_putaran(otak, TampilanPalsu(), KonfigJepang(), ucap, "perbaiki")
+
+    assert berbahasa_jepang(diucapkan[0]), diucapkan
+
+
+async def test_jepang_tidak_terdengar_diucapkan_dalam_jepang():
+    """Kalimat LYRA sendiri, bukan milik model — dan justru yang paling
+    sering terdengar, karena salah dengar itu sering."""
+    diucapkan, ucap = perekam()
+    await satu_putaran(OtakPalsu(), TampilanPalsu(), KonfigJepang(), ucap, "   ")
+    assert berbahasa_jepang(diucapkan[0]), diucapkan
+
+
+async def test_jepang_kegagalan_diucapkan_dalam_jepang():
+    diucapkan, ucap = perekam()
+    await satu_putaran(OtakMeledak(), TampilanPalsu(), KonfigJepang(), ucap, "apa")
+    assert berbahasa_jepang(diucapkan[0]), diucapkan
+
+
+async def test_jepang_gagal_buka_diucapkan_dalam_jepang():
+    """Penolakan membawa alasan berbahasa Indonesia ("nama tidak dikenal").
+    Alasannya tetap ke layar; yang ke speaker harus tetap Jepang."""
+    diucapkan, ucap = perekam()
+    tampilan = TampilanPalsu()
+    tampilan.jawab_izin = False
+    otak = OtakPalsu(Hasil(ringkasan="Situsnya udah aku minta buka.",
+                           detail="d", ucapan="開いておいたよ。",
+                           dibuka=["https://contoh.test"]))
+
+    await satu_putaran(otak, tampilan, KonfigJepang(), ucap, "buka situs")
+
+    assert berbahasa_jepang(diucapkan[0]), diucapkan
+    assert tampilan.jawaban[0].startswith("Gagal buka:")
+
+
+async def test_gagal_buka_bahasa_indonesia_tetap_menyebut_alasannya():
+    """Regresi arah sebaliknya: jalur Indonesia tidak boleh ikut kehilangan
+    alasan penolakan dari speaker."""
+    diucapkan, ucap = perekam()
+    tampilan = TampilanPalsu()
+    tampilan.jawab_izin = False
+    otak = OtakPalsu(Hasil(ringkasan="Situsnya udah aku minta buka.",
+                           detail="d", dibuka=["https://contoh.test"]))
+
+    await satu_putaran(otak, tampilan, Konfig(), ucap, "buka situs")
+
+    assert diucapkan[0].startswith("Gagal buka:")
+
+
+async def test_kalimat_yang_diucapkan_tercatat_di_log(monkeypatch):
+    """Tanpa jejak ini tidak ada cara memeriksa apa yang benar-benar terdengar:
+    baris HASIL berisi teks layar, dan sejak suaranya berbahasa lain keduanya
+    tidak lagi sama."""
+    baris = []
+    monkeypatch.setattr(lyra.main, "_catat", baris.append)
+    _, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Udah kok.", detail="d",
+                           ucapan="直しといたよ。"))
+
+    await satu_putaran(otak, TampilanPalsu(), KonfigJepang(), ucap, "perbaiki")
+
+    assert "UCAP: 直しといたよ。" in baris
+
+
+async def test_bahasa_indonesia_tidak_menambah_baris_log_kembar(monkeypatch):
+    """Kalau yang diucapkan sama dengan yang di layar, HASIL sudah cukup."""
+    baris = []
+    monkeypatch.setattr(lyra.main, "_catat", baris.append)
+    _, ucap = perekam()
+
+    await satu_putaran(OtakPalsu(), TampilanPalsu(), Konfig(), ucap, "halo")
+
+    assert not any(b.startswith("UCAP:") for b in baris)

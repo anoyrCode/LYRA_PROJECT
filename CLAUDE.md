@@ -39,7 +39,7 @@ yang dijalankan Claude selama sesi pengembangan). Cek dengan
 ## Menguji
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest              # 288 tes, semua harus lulus
+.\.venv\Scripts\python.exe -m pytest              # 449 tes, semua harus lulus
 .\.venv\Scripts\python.exe -m pytest -m "not jaringan"   # tanpa internet
 ```
 
@@ -69,6 +69,7 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/ear_page.html` | Seluruh antarmuka — mikrofon, dialog izin, percakapan, suara |
 | `lyra/vendor/` | three.js (versi dikunci) + `kepala.bin` — dilayani lokal, daftar putih di `ear.py` |
 | `lyra/tts.py` | edge-tts → data URI, diputar browser (PowerShell terbukti tidak andal) |
+| `lyra/ucapan.py` | Apa yang keluar dari speaker dan dalam bahasa apa — penanda `[UCAP jepang \| indonesia]` + kalimat LYRA sendiri versi Jepang |
 | `lyra/ui.py` | Jembatan tipis: memanggil `telinga.kirim()` dengan JSON |
 | `lyra/tugas.py` | Parser tugas coding — baca/urai checklist markdown dari vault Obsidian |
 | `lyra/agenda.py` | Kembaran `tugas.py` untuk agenda — satu berkas `<vault>/Agenda.md` |
@@ -256,6 +257,53 @@ dilepas dan halaman jatuh ke versi CSS. Lebih baik polos tapi lancar.
 untuk mengabaikan folder uji coba dan diam-diam ikut mengabaikan `tests/`.
 Selalu sebutkan folder satu per satu dengan `/` di depan.
 
+**Mengganti nama suara TIDAK mengganti bahasa yang terdengar.** edge-tts
+membaca teks apa adanya menurut fonetik bahasa suaranya, jadi
+`ja-JP-NanamiNeural` yang diberi kalimat Indonesia menghasilkan bunyi yang
+tidak bisa dimengerti — bukan bahasa Jepang. Supaya suaranya benar-benar
+Jepang, kalimatnya harus benar-benar ada sebagai teks Jepang.
+
+Sumbernya dua, dan keduanya diurus `ucapan.py`. Jawaban model datang lewat
+penanda `[UCAP jepang | indonesia]` — pola yang sama persis dengan
+`[CATAT]`/`[BUKA]`/`[WEB]`, teks biasa dan bukan pemanggilan tool, jadi tidak
+ada akses baru yang dibuka. Kalimat milik LYRA sendiri ("Tidak terdengar.",
+permintaan izin) tidak pernah dilihat model, jadi terjemahannya ditulis di
+`SISTEM_JA` dan `IZIN_JA`. **Kalimat LYRA sendiri justru yang paling sering
+terdengar** — melewatkannya berarti suara rusak di kejadian yang paling
+sering, bukan yang paling jarang.
+
+**Kedua bahasa WAJIB satu penanda. Jangan dipisah jadi dua baris.** Ini
+sudah dicoba dan gagal dua kali dalam sehari. Selama kalimat layar dan
+kalimat ucapan ditulis terpisah, model bebas membuat keduanya tidak
+berhubungan: 2026-09-10 14:29:29 ia menaruh penanda di tengah lalu menulis
+satu baris lagi sesudahnya, dan 2026-09-11 06:38:51 ia tidak menulis kalimat
+penutup Indonesia sama sekali — jawaban berakhir di butir daftar, jadi layar
+menampilkan butir nomor 5 sementara speaker mengucapkan ringkasan seluruh
+jawaban. Terdengar persis seperti jawaban yang terpotong.
+
+Sebabnya wajar dan patut diingat: `watak.md` menuntut kalimat terakhir pendek
+**karena kalimat itulah yang diucapkan**. Begitu ucapannya dipindah ke penanda
+terpisah, alasan itu hilang — dan disiplin kalimat penutupnya ikut hilang.
+Satu penanda berisi keduanya mengembalikan sifat lama: hanya ada SATU kalimat
+penutup, cuma sekarang dalam dua bahasa. Sisi Indonesianya disisipkan kembali
+menggantikan penanda di teks bersih, supaya jawaban di panel detail tidak
+berakhir menggantung di tengah daftar.
+
+Saklarnya `[suara] bahasa` (bukan `[telinga] bahasa`, yang mengatur pengenalan
+suara dan tetap `id-ID` — pengguna tetap berbicara bahasa Indonesia). Nilai
+`"id"` harus benar-benar tidak mengubah apa pun: blok instruksinya tidak
+disisipkan ke watak, dan `untuk_speaker()` mengabaikan `[UCAP ...]` walau
+modelnya iseng menulisnya.
+
+Layar SELALU bahasa Indonesia. Kalau suatu saat kedua bahasa perlu tampil,
+tambahkan field baru — jangan mengganti `Hasil.ringkasan`, karena ia juga yang
+masuk ke log dan panel Aktivitas.
+
+**Sesi pengemudi browser sengaja TIDAK ikut berbahasa Jepang.** Ia memakai
+wataknya sendiri apa adanya dan tidak boleh tahu apa pun tentang pengguna,
+termasuk setelan suaranya. Karena itu ringkasannya tetap Indonesia, dan
+`main.py` mengucapkan kalimat tetap (`web_selesai`) alih-alih membacakannya.
+
 **Nada suara edge-tts jangan lebih dari ~+30Hz.** Di atas itu suaranya
 digeser (bukan dibentuk ulang) dan terdengar tipis/palsu — dikeluhkan
 pengguna langsung.
@@ -434,6 +482,15 @@ yang diterima klien uji.
   oleh manusia sungguhan** — selama pengujian jawabannya selalu otomatis.
   Coba sendiri: *"cari sejarah komputer di wikipedia terus buka hasil
   pertama"*, lalu sekali lagi sambil menolak dialognya.
+- **Suara TTS bahasa Jepang (`lyra/ucapan.py`, saklar `[suara] bahasa`)
+  sudah diverifikasi ujung-ke-ujung dengan Claude asli lewat WebSocket** —
+  termasuk bug penanda ganda yang sempat membuat layar dan suara mengatakan
+  hal berbeda, sudah direproduksi dari log dan diperbaiki (lihat "Kedua
+  bahasa WAJIB satu penanda" di atas). **Belum dicoba dengan mikrofon**, dan
+  **dialog izin berbahasa Jepang belum pernah muncul di depan manusia
+  sungguhan** — cuma diuji lewat pytest. Perubahannya (2026-09-10/11) ada di
+  working tree, **belum di-commit** — jalankan `/code-review` dulu sebelum
+  commit kalau sesi berikutnya melanjutkan ini.
 
 ## Konteks pengguna
 

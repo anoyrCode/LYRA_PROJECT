@@ -21,6 +21,7 @@ from pathlib import Path
 
 from websockets.asyncio.server import serve
 
+from lyra import ucapan
 from lyra.permissions import Keputusan, jelaskan, periksa
 
 HALAMAN = Path(__file__).parent / "ear_page.html"
@@ -178,9 +179,13 @@ class _Handler(BaseHTTPRequestHandler):
 class Telinga:
     def __init__(self, port: int, bahasa: str, tombol: str = "hotkey",
                  proyek: Path | None = None, ucap=None,
-                 vault: Path | None = None):
+                 vault: Path | None = None, bahasa_suara: str = "id"):
         self.port = port
         self.bahasa = bahasa
+        # Bahasa pengenalan suara (`bahasa`) dan bahasa yang KELUAR dari
+        # speaker (`bahasa_suara`) sengaja terpisah: pengguna berbicara
+        # bahasa Indonesia, LYRA boleh menjawabnya dalam bahasa lain.
+        self.bahasa_suara = bahasa_suara
         self.tombol = tombol
         self.proyek = Path(proyek) if proyek else Path.cwd()
         self.vault = vault
@@ -296,7 +301,8 @@ class Telinga:
                                    "keterangan": keterangan}})
         if self.ucap is not None:
             # Diumumkan supaya terdengar walau Chrome sedang tersembunyi.
-            await self.ucap(f"Boleh {_ucapan_izin(tool)}?")
+            await self.ucap(ucapan.izin(tool, self.bahasa_suara,
+                                        f"Boleh {_ucapan_izin(tool)}?"))
 
         try:
             boleh = await asyncio.wait_for(masa, timeout=BATAS_IZIN)

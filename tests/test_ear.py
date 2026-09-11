@@ -364,3 +364,40 @@ async def test_tanpa_vault_tugas_tetap_ditanya():
     boleh, alasan = await t.tanya_izin("Write", {"file_path": path})
     assert boleh is False
     assert "tidak terbuka" in alasan.lower()
+
+
+# ---------- pengumuman izin mengikuti bahasa suara ----------
+
+async def _umumkan(telinga) -> list[str]:
+    """Jalankan satu permintaan izin dan kembalikan apa yang diumumkan.
+
+    Dialognya dijawab dari dalam `ucap` — tanpa itu tanya_izin menunggu
+    jawaban selama 60 detik penuh.
+    """
+    diucapkan: list[str] = []
+
+    async def ucap(teks):
+        diucapkan.append(teks)
+        for masa in telinga._izin.values():
+            if not masa.done():
+                masa.set_result(False)
+
+    telinga.ucap = ucap
+    telinga._klien = object()             # pura-pura halaman sudah terbuka
+    await telinga.tanya_izin("Bash", {"command": "rm -rf /"})
+    return diucapkan
+
+
+async def test_pengumuman_izin_bahasa_indonesia_bawaannya():
+    diucapkan = await _umumkan(Telinga(PORT + 50, "id-ID", proyek=Path.cwd()))
+    assert diucapkan == ["Boleh jalanin perintah ini?"]
+
+
+async def test_pengumuman_izin_ikut_bahasa_jepang():
+    """Permintaan izin adalah kalimat LYRA sendiri — model tidak pernah
+    melihatnya, jadi ia tidak bisa menerjemahkannya lewat [UCAP ...]."""
+    diucapkan = await _umumkan(
+        Telinga(PORT + 51, "id-ID", proyek=Path.cwd(), bahasa_suara="ja"))
+
+    assert diucapkan and any(ord(c) > 127 for c in diucapkan[0]), diucapkan
+    assert "Boleh" not in diucapkan[0]

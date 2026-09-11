@@ -22,9 +22,30 @@ bahasa = "id-ID"
 # laju: kecepatan bicara. nada: tinggi suara.
 # Nada jangan lebih dari sekitar +30Hz — di atas itu suaranya jadi tipis dan
 # tidak wajar, karena nadanya digeser, bukan dibentuk ulang.
-nama = "en-US-EmmaMultilingualNeural"
+nama = "ja-JP-NanamiNeural"
 laju = "+10%"
-nada = "+25Hz"
+# +0Hz, bukan +25Hz seperti waktu masih memakai Emma: suara Jepang di
+# edge-tts sudah lebih tinggi sejak awal, dan menaikkannya lagi membuatnya
+# terdengar tipis. Dipilih pengguna setelah membandingkan enam sampel.
+nada = "+0Hz"
+
+# Bahasa yang KELUAR DARI SPEAKER. Bukan bahasa jawaban di layar (itu selalu
+# Indonesia), dan bukan bahasa pengenalan suara ([telinga] bahasa — Anda tetap
+# berbicara bahasa Indonesia).
+#
+#   "id"  tidak ada yang berubah sama sekali
+#   "ja"  LYRA menjawab dengan suara bahasa Jepang
+#
+# Mengganti nama suara saja TIDAK cukup, dan ini jebakannya: edge-tts membaca
+# teks apa adanya menurut fonetik bahasa suaranya, jadi suara Jepang yang
+# diberi kalimat Indonesia menghasilkan bunyi yang tidak bisa dimengerti —
+# bukan bahasa Jepang. Saklar ini yang menyuruh model menulis kalimat
+# Jepangnya sendiri. Lihat lyra/ucapan.py.
+#
+# Kalau dikembalikan ke "id", ganti juga `nama` di atas kembali ke suara
+# Indonesia atau multilingual (en-US-EmmaMultilingualNeural) — suara Jepang
+# yang diberi kalimat Indonesia terdengar tidak karuan.
+bahasa = "ja"
 
 [sesi]
 menit_kedaluwarsa = 15

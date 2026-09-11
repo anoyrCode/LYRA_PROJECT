@@ -59,6 +59,14 @@ class Konfigurasi:
     menit_kedaluwarsa: int
     proyek_aktif: Path
     daftar_proyek: list[Path] = field(default_factory=list)
+    # Bahasa yang KELUAR DARI SPEAKER — bukan bahasa jawaban di layar, dan
+    # bukan bahasa pengenalan suara ([telinga] bahasa). "id" berarti tidak ada
+    # yang berubah sama sekali; "ja" menyuruh model menulis kalimat Jepangnya
+    # sendiri lewat penanda [UCAP ...]. Lihat lyra/ucapan.py.
+    #
+    # Ditaruh di sini, bukan bersama setelan suara lain di atas, karena
+    # dataclass menuntut field bernilai bawaan datang setelah yang tidak.
+    bahasa_suara: str = "id"
     watak: str = ""
     berkas_watak: Path | None = None
     vault: Path | None = None
@@ -147,6 +155,7 @@ bahasa = "{self.bahasa}"
 nama = "{self.suara}"
 laju = "{self.laju}"
 nada = "{self.nada}"
+bahasa = "{self.bahasa_suara}"
 
 [sesi]
 menit_kedaluwarsa = {self.menit_kedaluwarsa}
@@ -202,6 +211,7 @@ def muat(path: Path) -> Konfigurasi:
         # Nilai bawaan supaya konfigurasi lama tetap bisa dibaca.
         laju=data["suara"].get("laju", "+0%"),
         nada=data["suara"].get("nada", "+0Hz"),
+        bahasa_suara=data["suara"].get("bahasa", "id"),
         menit_kedaluwarsa=data["sesi"]["menit_kedaluwarsa"],
         proyek_aktif=Path(data["proyek"]["aktif"]),
         daftar_proyek=[Path(p) for p in data["proyek"]["daftar"]],

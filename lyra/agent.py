@@ -23,7 +23,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lyra import buka, catat, pengemudi
+from lyra import buka, catat, pengemudi, ucapan
 from lyra.agenda import path_berkas_agenda
 from lyra.config import Konfigurasi
 from lyra.tugas import path_berkas_tugas
@@ -94,6 +94,11 @@ class Hasil:
     # Tujuan "[WEB ...]" yang sudah dipisahkan, berpasangan dengan URL awal
     # kalau model menyertakannya. Yang menjalankannya pengemudi.kerjakan().
     web: list[tuple[str | None, str]] = field(default_factory=list)
+    # Kalimat yang benar-benar diucapkan, kalau berbeda dari `ringkasan` —
+    # isi penanda "[UCAP ...]". Kosong berarti pakai cadangan, dan yang
+    # memilih cadangannya main.py: agent.py tidak tahu bahasa apa yang
+    # sedang dipakai. Lihat lyra/ucapan.py.
+    ucapan: str = ""
 
 
 def tulis_setelan_hook(tujuan: Path, port: int) -> Path:
@@ -136,9 +141,11 @@ def cari_claude() -> str:
 
 
 # Awal penanda yang mungkin sedang diketik model. Dipakai bersama oleh
-# [CATAT ...], [BUKA ...] dan [WEB ...]; ketiganya bocor dengan cara yang
-# sama — terlihat berkelebat di layar sebelum jawaban bersih menggantinya.
-_AWAL_PENANDA = ("[catat", "[buka", "[web")
+# [CATAT ...], [BUKA ...], [WEB ...] dan [UCAP ...]; keempatnya bocor dengan
+# cara yang sama — terlihat berkelebat di layar sebelum jawaban bersih
+# menggantinya. [UCAP ...] yang paling sering terlihat kalau terlewat: ia ada
+# di SETIAP jawaban saat bahasa suaranya bukan Indonesia.
+_AWAL_PENANDA = ("[catat", "[buka", "[web", "[ucap")
 
 
 def bersihkan_tumbuh(teks: str) -> str:
@@ -155,6 +162,7 @@ def bersihkan_tumbuh(teks: str) -> str:
     teks, _ = catat.pisahkan(teks)
     teks, _ = buka.pisahkan(teks)
     teks, _ = pengemudi.pisahkan(teks)
+    teks, _, _ = ucapan.pisahkan(teks)
 
     # Penanda yang belum selesai diketik belum punya "]", jadi tidak tertangkap
     # pisahkan() di atas. Potong dari kurung pembukanya.
@@ -257,7 +265,8 @@ class Otak:
         if self._watak_khusus is not None:
             return self._watak_khusus
 
-        if self.konfig.vault is None and not self.konfig.aplikasi:
+        if (self.konfig.vault is None and not self.konfig.aplikasi
+                and self.konfig.bahasa_suara == "id"):
             return self.konfig.berkas_watak
 
         isi_watak = (self.konfig.berkas_watak.read_text(encoding="utf-8")
@@ -297,6 +306,45 @@ Ini nama-nama yang dikenali: {nama}
 
 Hanya nama di daftar itu yang berhasil. Nama lain akan ditolak LYRA, jadi
 jangan mengarang. Untuk situs web, tulis URL lengkapnya dengan https://.""")
+
+        if self.konfig.bahasa_suara == "ja":
+            bagian.append("""## Kalimat yang keluar dari speaker pakai bahasa Jepang
+
+Penjelasanmu tetap bahasa Indonesia — itu yang dibaca pengguna di layar.
+Yang berubah cuma **kalimat penutupmu**: ia tidak lagi ditulis sebagai baris
+biasa, melainkan sebagai satu penanda berisi DUA bahasa sekaligus, dipisah
+tanda `|`:
+
+    [UCAP kalimat jepang | kalimat indonesia]
+
+Yang kiri diucapkan lewat speaker, yang kanan muncul di layar. Keduanya harus
+mengatakan hal yang sama.
+
+Benar:
+
+> Aku nggak nemu bagian kodenya, jadi angkanya belum bisa kusebut.
+>
+> [UCAP その部分のコードは見つからなかったよ。 | Bagian kodenya nggak ketemu.]
+
+Aturannya:
+
+- **Ini menggantikan kalimat terakhirmu, bukan menambahinya.** Aturan kalimat
+  penutup di atas tetap berlaku seluruhnya — sekarang isinya ada di dalam
+  penanda ini.
+- **Penanda ini baris paling akhir jawabanmu.** Jangan menulis apa pun
+  sesudahnya. Penanda lain ([CATAT], [BUKA], [WEB]) tetap ditaruh sebelumnya.
+- **Selalu ada, di setiap jawaban** — termasuk saat jawabanmu berupa daftar
+  panjang. Justru di situ ia paling penting: daftar tidak bisa dibacakan,
+  jadi penanda inilah kesimpulan yang didengar pengguna.
+- **Kedua sisi wajib ada.** Tanpa sisi Indonesia, layar menampilkan potongan
+  jawaban yang salah; tanpa sisi Jepang, tidak ada yang bisa diucapkan.
+- Sisi Jepang pakai huruf Jepang biasa — kanji dan kana. **Jangan romaji**:
+  pembaca suaranya melafalkannya sebagai bahasa Inggris. Nama diri seperti
+  LYRA pun tulis katakana (ライラ).
+- Nadanya santai seperti sisi Indonesianya: bentuk biasa (だ・だよ・ね),
+  bukan bentuk sopan です・ます yang terdengar seperti pengumuman stasiun.
+- Terjemahan maksudnya, bukan kata per kata. Istilah teknis yang memang
+  dipakai orang Jepang boleh tetap katakana (ファイル, バグ).""")
 
         gabungan = "\n\n".join(bagian)
         berkas = Path(self.konfig.sumber).parent / "watak_gabungan.md"
@@ -504,10 +552,22 @@ jangan mengarang. Untuk situs web, tulis URL lengkapnya dengan https://.""")
                 detail, dicatat = catat.pisahkan(detail)
                 detail, dibuka = buka.pisahkan(detail)
                 detail, web = pengemudi.pisahkan(detail)
-                ringkasan = pesan_penolakan(ditolak) or ambil_ringkasan(detail)
+                detail, kalimat, kalimat_id = ucapan.pisahkan(detail)
+                # Kalimat layar datang dari penanda yang SAMA dengan kalimat
+                # yang diucapkan, jadi keduanya tidak mungkin menyimpang.
+                # Baris terakhir hanya dipakai kalau penandanya tidak membawa
+                # versi Indonesianya — lihat ucapan.pisahkan().
+                ringkasan = (pesan_penolakan(ditolak)
+                             or ambil_ringkasan(kalimat_id or detail))
+                # Model menulis kalimat ucapannya sebelum tahu aksinya
+                # ditolak, jadi isinya kabar baik yang salah. Membiarkannya
+                # berarti speaker mengabarkan keberhasilan sementara layar
+                # menunjukkan penolakan.
+                if ditolak:
+                    kalimat = ""
                 return Hasil(ringkasan=ringkasan, detail=detail,
                              ditolak=ditolak, dicatat=dicatat,
-                             dibuka=dibuka, web=web)
+                             dibuka=dibuka, web=web, ucapan=kalimat)
 
     def hidup(self) -> bool:
         """Apakah proses claude masih berjalan.

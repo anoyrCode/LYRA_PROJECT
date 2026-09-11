@@ -13,10 +13,12 @@ class KonfigPalsu:
     proyek_aktif = Path("C:/Users/ASUS/LYRA")
     aplikasi = {}
 
-    def __init__(self, berkas_watak=None, sumber=None, vault=None):
+    def __init__(self, berkas_watak=None, sumber=None, vault=None,
+                 bahasa_suara="id"):
         self.berkas_watak = berkas_watak
         self.sumber = sumber or Path("C:/Users/ASUS/LYRA/config/lyra.toml")
         self.vault = vault
+        self.bahasa_suara = bahasa_suara
 
 
 class PipaPalsu:
@@ -516,3 +518,133 @@ def test_sesi_utama_tetap_mengirim_allowedtools():
     perintah = Otak(KonfigPalsu(None)).susun_perintah()
     i = perintah.index("--allowedTools")
     assert perintah[i + 1:i + 4] == ["Read", "Glob", "Grep"]
+
+
+# ---------- kalimat yang diucapkan ([UCAP ...]) ----------
+
+def _balasan(teks: str, ditolak: str = "") -> list[bytes]:
+    """Tiru keluaran stream-json claude untuk satu jawaban utuh."""
+    baris = []
+    if ditolak:
+        baris.append(json.dumps({"type": "system",
+                                 "subtype": "permission_denied",
+                                 "tool_name": ditolak}).encode() + b"\n")
+    baris.append(json.dumps({
+        "type": "assistant",
+        "message": {"content": [{"type": "text", "text": teks}]},
+    }).encode() + b"\n")
+    baris.append(json.dumps({"type": "result"}).encode() + b"\n")
+    return baris
+
+
+async def test_penanda_ucap_jadi_kalimat_speaker_bukan_kalimat_layar():
+    otak = Otak(KonfigPalsu(None))
+    otak._proc = ProsesPalsu(keluaran=_balasan(
+        "Udah kok, typo-nya di baris 34.\n[UCAP 直しといたよ。]"))
+
+    hasil = await otak.jalankan("perbaiki")
+
+    assert hasil.ucapan == "直しといたよ。"
+    assert hasil.ringkasan == "Udah kok, typo-nya di baris 34."
+    assert "[UCAP" not in hasil.detail
+
+
+async def test_tanpa_penanda_ucap_kalimat_speaker_kosong():
+    """Kosong berarti "pakai cadangan", dan yang memutuskan cadangannya
+    main.py — bukan agent.py yang tidak tahu bahasa apa yang sedang dipakai."""
+    otak = Otak(KonfigPalsu(None))
+    otak._proc = ProsesPalsu(keluaran=_balasan("Beres, tiga file kehapus."))
+
+    hasil = await otak.jalankan("hapus")
+
+    assert hasil.ucapan == ""
+    assert hasil.ringkasan == "Beres, tiga file kehapus."
+
+
+async def test_penolakan_membatalkan_kalimat_ucapan_model():
+    """Model menulis kabar baik di [UCAP ...] sebelum tahu aksinya ditolak.
+    Kalau kalimat itu tetap diucapkan, speaker mengabarkan keberhasilan
+    sementara layar menunjukkan penolakan — jebakan yang sama sudah pernah
+    kena untuk [BUKA ...] yang gagal."""
+    otak = Otak(KonfigPalsu(None))
+    otak._proc = ProsesPalsu(keluaran=_balasan(
+        "Udah aku hapus.\n[UCAP 消しといたよ。]", ditolak="Bash"))
+
+    hasil = await otak.jalankan("hapus file")
+
+    assert hasil.ucapan == ""
+    assert "Bash" in hasil.ringkasan
+
+
+def test_penanda_ucap_disembunyikan_selagi_diketik():
+    """Potongan jawaban dikirim ke halaman selagi dibentuk, jadi penanda yang
+    baru separuh diketik sempat tergambar — dan ini yang paling sering
+    terlihat, karena [UCAP ...] ada di setiap jawaban."""
+    assert bersihkan_tumbuh("Beres.\n[UCA") == "Beres."
+    assert bersihkan_tumbuh("Beres.\n[UCAP 直し") == "Beres."
+    assert bersihkan_tumbuh("Beres.\n[UCAP 直したよ。]") == "Beres."
+
+
+def test_bahasa_jepang_menyisipkan_instruksi_ucap(tmp_path):
+    sumber = tmp_path / "config" / "lyra.toml"
+    Otak(KonfigPalsu(sumber=sumber, bahasa_suara="ja")).susun_perintah()
+    isi = (sumber.parent / "watak_gabungan.md").read_text(encoding="utf-8")
+    assert "[UCAP" in isi
+
+
+def test_bahasa_indonesia_tidak_menyisipkan_instruksi_apa_pun(tmp_path):
+    """Saklar mati harus benar-benar tidak mengubah apa pun, termasuk tidak
+    membuat berkas watak gabungan."""
+    sumber = tmp_path / "config" / "lyra.toml"
+    Otak(KonfigPalsu(sumber=sumber)).susun_perintah()
+    assert not (sumber.parent / "watak_gabungan.md").exists()
+
+
+def test_sesi_pengemudi_tidak_ikut_bahasa_jepang(tmp_path):
+    """Sesi pengemudi memakai wataknya sendiri apa adanya — ia tidak boleh
+    tahu apa pun tentang pengguna, termasuk setelan suaranya. Ringkasannya
+    tetap bahasa Indonesia sampai ada keputusan baru."""
+    sumber = tmp_path / "config" / "lyra.toml"
+    watak_web = tmp_path / "watak_web.md"
+    watak_web.write_text("watak pengemudi", encoding="utf-8")
+    konfig = KonfigPalsu(sumber=sumber, bahasa_suara="ja")
+
+    perintah = Otak(konfig, watak=watak_web, tools=[]).susun_perintah()
+
+    idx = perintah.index("--append-system-prompt-file")
+    assert perintah[idx + 1] == str(watak_web)
+
+
+async def test_layar_dan_speaker_datang_dari_penanda_yang_sama():
+    """Regresi dari dua kejadian sungguhan.
+
+    2026-09-10 14:29:29 model menulis satu baris LAGI sesudah penandanya, dan
+    2026-09-11 06:38:51 ia mengakhiri jawaban dengan butir daftar tanpa
+    kalimat penutup sama sekali. Dua-duanya membuat layar menampilkan
+    potongan yang tidak ada hubungannya dengan yang terdengar.
+    """
+    otak = Otak(KonfigPalsu(None))
+    otak._proc = ProsesPalsu(keluaran=_balasan(
+        "1. Alasan pertama yang panjang sekali penjelasannya.\n"
+        "2. Alasan kedua yang juga panjang.\n"
+        "[UCAP 理由は三つあるよ。 | Alasannya ada tiga.]\n"
+        "Juga, kalimat terucapku dibatasi maksimal 15 kata."))
+
+    hasil = await otak.jalankan("jelaskan")
+
+    assert hasil.ringkasan == "Alasannya ada tiga."
+    assert hasil.ucapan == "理由は三つあるよ。"
+    # Isi daftarnya tidak hilang — semua tetap terbaca di panel detail.
+    assert "Alasan pertama" in hasil.detail
+    assert "15 kata" in hasil.detail
+
+
+async def test_tanpa_penanda_layar_tetap_memakai_baris_terakhir():
+    """Jalur bahasa Indonesia tidak boleh ikut berubah."""
+    otak = Otak(KonfigPalsu(None))
+    otak._proc = ProsesPalsu(keluaran=_balasan(
+        "Penjelasan panjang.\nBaris terakhir yang diucapkan."))
+
+    hasil = await otak.jalankan("apa saja")
+
+    assert hasil.ringkasan == "Baris terakhir yang diucapkan."

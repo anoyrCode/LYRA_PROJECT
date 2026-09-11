@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from lyra import (agenda, aplikasi, buka, catat, chrome, kejadian, pengemudi,
-                  sistem, tugas)
+                  sistem, tugas, ucapan)
 from lyra.agent import Otak
 from lyra.config import muat, periksa_api_key
 from lyra.ear import PortTerpakai, Telinga
@@ -214,9 +214,15 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
     """
     catatan = catatan if catatan is not None else kejadian.Catatan()
 
+    # Kalimat di bawah ini milik LYRA sendiri, bukan milik model, jadi
+    # terjemahannya ada di ucapan.py. Teks Indonesianya tetap ditulis di sini
+    # supaya alur ini masih bisa dibaca tanpa membuka berkas itu.
+    bahasa = konfig.bahasa_suara
+
     if not teks.strip():
         await tampilan.set_status("tidak terdengar", "diam")
-        await ucap("Tidak terdengar.", konfig.suara)
+        await ucap(ucapan.sistem("tidak_terdengar", bahasa, "Tidak terdengar."),
+                   konfig.suara)
         return
 
     await tampilan.set_dengar(teks)
@@ -257,7 +263,9 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
         )
     except asyncio.TimeoutError:
         await tampilan.set_status("terlalu lama", "gagal")
-        await ucap("Perintahnya terlalu lama, saya hentikan.", konfig.suara)
+        await ucap(ucapan.sistem("terlalu_lama", bahasa,
+                                 "Perintahnya terlalu lama, saya hentikan."),
+                   konfig.suara)
         _catat("GAGAL: batas waktu habis")
         catatan.tambah("peringatan", "Dihentikan: terlalu lama")
         await tampilan.set_kejadian(catatan)
@@ -266,7 +274,9 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
     except Exception as e:
         await tampilan.set_status("gagal", "gagal")
         await tampilan.set_detail(repr(e))
-        await ucap("Ada yang gagal, detailnya di layar.", konfig.suara)
+        await ucap(ucapan.sistem("gagal", bahasa,
+                                 "Ada yang gagal, detailnya di layar."),
+                   konfig.suara)
         _catat(f"GAGAL: {e!r}")
         catatan.tambah("peringatan", f"Gagal: {type(e).__name__}")
         await tampilan.set_kejadian(catatan)
@@ -309,6 +319,9 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
 
     if gagal:
         hasil.ringkasan = f"Gagal buka: {gagal[0]}"
+        # Alasannya berbahasa Indonesia dan tetap ke layar; yang ke speaker
+        # harus mengikuti bahasa suara, kalau tidak ia dilafalkan salah.
+        hasil.ucapan = ucapan.sistem("gagal_buka", bahasa, hasil.ringkasan)
 
     # Otomasi web. Satu perintah menjalankan satu tugas: model yang tersendat
     # bisa menulis penanda berkali-kali, dan dua tugas browser yang berebut
@@ -325,6 +338,10 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
         try:
             hasil.ringkasan = await pengemudi_web.kerjakan(
                 url_awal, tujuan, tampilan, catatan)
+            # Ringkasan pengemudi selalu bahasa Indonesia: sesinya sengaja
+            # tidak tahu apa pun tentang pengguna, termasuk setelan suaranya.
+            # Jadi yang diucapkan kalimat tetap, bukan ringkasan itu.
+            hasil.ucapan = ucapan.sistem("web_selesai", bahasa, hasil.ringkasan)
             catatan.tambah("sukses", f"Web: {potong(hasil.ringkasan, 48)}")
         except (pengemudi.Ditolak, chrome.TidakBisa) as e:
             # Bukan kegagalan LYRA, jadi giliran tetap diteruskan. Tapi model
@@ -334,6 +351,7 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
             _catat(f"WEB GAGAL: {e}")
             catatan.tambah("peringatan", f"Otomasi web gagal: {e}")
             hasil.ringkasan = f"Browsernya nggak bisa dipakai, {e}"
+            hasil.ucapan = ucapan.sistem("web_tak_bisa", bahasa, hasil.ringkasan)
         except Exception as e:
             # Blok ini ada DI LUAR try/except besar yang menjaga panggilan
             # otak utama, jadi apa pun yang lolos di sini menjatuhkan
@@ -345,6 +363,7 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
             _catat(f"WEB GAGAL TAK TERDUGA: {e!r}")
             catatan.tambah("peringatan", f"Otomasi web gagal: {type(e).__name__}")
             hasil.ringkasan = "Otomasi webnya gagal di tengah jalan."
+            hasil.ucapan = ucapan.sistem("web_gagal", bahasa, hasil.ringkasan)
 
     if pertama is not None:
         _latensi_ms = round(pertama * 1000)
@@ -355,7 +374,16 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
     _catat(f"HASIL: {hasil.ringkasan}")
     catatan.tambah("sukses", potong(hasil.ringkasan, 58))
     await tampilan.set_kejadian(catatan)
-    await ucap(hasil.ringkasan, konfig.suara)
+    # Layar dapat ringkasan Indonesianya, speaker dapat kalimat yang model
+    # tulis lewat [UCAP ...]. Keduanya sama saat bahasa suaranya Indonesia.
+    diucapkan = ucapan.untuk_speaker(hasil.ucapan, bahasa, hasil.ringkasan)
+    # Dicatat hanya kalau berbeda dari HASIL di atas. Tanpa ini tidak ada
+    # jejak sama sekali tentang apa yang benar-benar terdengar — dan itu
+    # justru bagian yang paling sulit diperiksa ulang, karena ia sudah lewat
+    # begitu suaranya selesai.
+    if diucapkan != hasil.ringkasan:
+        _catat(f"UCAP: {diucapkan}")
+    await ucap(diucapkan, konfig.suara)
     await _segarkan_vault(tampilan, konfig)
 
 
@@ -369,7 +397,8 @@ async def jalankan() -> None:
     tombol = sebut_hotkey(konfig.kombinasi)
 
     telinga = Telinga(konfig.port, konfig.bahasa, tombol=tombol,
-                      proyek=konfig.proyek_aktif, vault=konfig.vault)
+                      proyek=konfig.proyek_aktif, vault=konfig.vault,
+                      bahasa_suara=konfig.bahasa_suara)
     try:
         await telinga.mulai()
     except PortTerpakai as e:

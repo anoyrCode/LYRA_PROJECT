@@ -59,6 +59,34 @@ def test_konfigurasi_lama_tanpa_laju_dan_nada_tetap_terbaca(tmp_path):
     assert k.nada == "+0Hz"
 
 
+def test_bahasa_suara_bawaannya_indonesia(berkas):
+    """Saklar mati adalah keadaan bawaan: konfigurasi yang dibuat sebelum
+    fitur ini ada tidak boleh tiba-tiba berbicara bahasa Jepang."""
+    assert muat(berkas).bahasa_suara == "id"
+
+
+def test_bahasa_suara_terbaca(tmp_path):
+    p = tmp_path / "jepang.toml"
+    p.write_text(ISI.replace('[suara]\n', '[suara]\nbahasa = "ja"\n'),
+                 encoding="utf-8")
+    assert muat(p).bahasa_suara == "ja"
+
+
+def test_simpan_mempertahankan_bahasa_suara(tmp_path):
+    """Jebakan yang sudah empat kali kena — vault, nama, [aplikasi], [web]:
+    _simpan() menulis ulang SELURUH berkas dari field dataclass, jadi setelan
+    yang cuma ditambahkan ke muat() lenyap diam-diam begitu pengguna mengganti
+    proyek aktif."""
+    p = tmp_path / "jepang-simpan.toml"
+    p.write_text(ISI.replace('[suara]\n', '[suara]\nbahasa = "ja"\n'),
+                 encoding="utf-8")
+    k = muat(p)
+    baru = tmp_path / "proyek-lain"
+    baru.mkdir()
+    k.set_proyek_aktif(baru)
+    assert muat(p).bahasa_suara == "ja"
+
+
 def test_ganti_proyek_aktif_tersimpan(berkas, tmp_path):
     k = muat(berkas)
     baru = tmp_path / "proyek-lain"
