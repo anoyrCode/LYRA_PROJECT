@@ -453,7 +453,14 @@ async def jalankan() -> None:
     loop = asyncio.get_running_loop()
 
     async def picu_dengar():
-        """Hotkey ditekan: suruh halaman mulai mendengar."""
+        """Hotkey ditekan: suruh halaman mulai mendengar.
+
+        Bacaan yang masih dibuat ikut dihentikan di sini. Halaman berhenti
+        memutar begitu mulai mendengar, tapi tanpa ini Python terus membuat
+        sisa audionya sampai perintah berikutnya tiba — padahal menekan hotkey
+        lalu diam justru cara pengguna menyuruh LYRA diam.
+        """
+        tampilan.hentikan_suara()
         try:
             await tampilan.set_status("mendengar", "dengar")
             await telinga.minta_dengar()
