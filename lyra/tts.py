@@ -10,12 +10,34 @@ Chrome sudah terbuka sebagai antarmuka, dan ia memutar MP3 dengan benar.
 
 Nada dan kecepatan bisa disetel. Suara bawaan terdengar datar seperti robot;
 menaikkan nada membuatnya terdengar lebih muda dan hidup.
+
+Teks panjang dipotong dulu per kalimat (pecah_ucapan), lalu audionya dibuat
+dan dikirim potongan demi potongan — lihat Tampilan.ucapkan() di ui.py.
 """
 from __future__ import annotations
 
 import base64
+import re
 
 import edge_tts
+
+# Batas satu potongan audio, dalam huruf.
+#
+# Diukur 2026-09-15 dengan ja-JP-NanamiNeural: 312 huruf selesai dibuat dalam
+# 3,8 detik, 1.248 huruf baru selesai setelah 18,5 detik — dan audio baru bisa
+# dikirim ke browser setelah selesai. Potongan sependek ini selesai dalam
+# satu-dua detik, jadi bacaan panjang mulai terdengar tak lama setelah
+# jawabannya ada.
+BATAS_POTONGAN = 150
+
+# Akhir kalimat: tanda baca Jepang dan Latin (beserta kurung atau kutip
+# penutup yang menempel), baris baru, dan titik yang diikuti spasi atau akhir
+# teks. Syarat titik itu karena kalimat Indonesia milik LYRA juga lewat sini —
+# titik di "chrome.exe" bukan akhir kalimat.
+_AKHIR_KALIMAT = re.compile(r"[。！？!?]+[」』）)]*|\.+(?=\s|$)|\n")
+
+# Tempat memotong kalimat yang sendirian sudah melebihi batas.
+_KOMA = "、,，"
 
 
 async def jadikan_audio(
@@ -45,3 +67,59 @@ async def jadikan_data_uri(
     if not data:
         return ""
     return "data:audio/mpeg;base64," + base64.b64encode(data).decode("ascii")
+
+
+def pecah_ucapan(teks: str, batas: int = BATAS_POTONGAN) -> list[str]:
+    """Pecah teks jadi potongan untuk dibuat audionya satu per satu.
+
+    KENAPA: audio edge-tts baru bisa dikirim setelah seluruhnya jadi, jadi satu
+    MP3 utuh untuk jawaban panjang berarti hening belasan detik. Dipotong,
+    potongan pertama terdengar dalam satu-dua detik dan sisanya dibuat selagi
+    yang pertama diputar — edge-tts membuat audio sekitar 12 kali lebih cepat
+    dari lama audionya (diukur 2026-09-15).
+
+    Potongan berhenti di akhir kalimat, bukan di huruf ke-N, dengan alasan
+    yang sama seperti ambil_ringkasan(): suara yang putus di tengah kata
+    langsung terasa rusak. Hanya kalimat yang sendirian melebihi batas yang
+    dipotong di koma, dan yang tanpa koma dipotong keras.
+    """
+    potongan: list[str] = []
+    kini = ""
+    for kalimat in _kalimat(teks or ""):
+        for bagian in _pecah_panjang(kalimat, batas):
+            if kini and len(kini) + 1 + len(bagian) > batas:
+                potongan.append(kini)
+                kini = bagian
+            else:
+                kini = f"{kini} {bagian}" if kini else bagian
+    if kini:
+        potongan.append(kini)
+    return potongan
+
+
+def _kalimat(teks: str) -> list[str]:
+    """Pecah teks di akhir kalimat. Tanda bacanya ikut kalimat di depannya."""
+    hasil: list[str] = []
+    awal = 0
+    for cocok in _AKHIR_KALIMAT.finditer(teks):
+        kalimat = teks[awal:cocok.end()].strip()
+        if kalimat:
+            hasil.append(kalimat)
+        awal = cocok.end()
+    sisa = teks[awal:].strip()
+    if sisa:
+        hasil.append(sisa)
+    return hasil
+
+
+def _pecah_panjang(kalimat: str, batas: int) -> list[str]:
+    """Kalimat yang sendirian melebihi batas: potong di koma, lalu keras."""
+    hasil: list[str] = []
+    while len(kalimat) > batas:
+        jeda = max(kalimat[:batas].rfind(k) for k in _KOMA)
+        titik = jeda + 1 if jeda > 0 else batas
+        hasil.append(kalimat[:titik].strip())
+        kalimat = kalimat[titik:].strip()
+    if kalimat:
+        hasil.append(kalimat)
+    return hasil
