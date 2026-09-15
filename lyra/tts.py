@@ -30,6 +30,13 @@ import edge_tts
 # jawabannya ada.
 BATAS_POTONGAN = 150
 
+# Teks sependek ini tidak dipotong sama sekali. Angkanya BATAS_RINGKASAN di
+# agent.py: di mode `id` yang diucapkan selalu ringkasan sependek itu, dan
+# CLAUDE.md menuntut mode `id` tidak berubah — dulu satu MP3, tetap satu MP3.
+# Tanpa ini kalimat 151-200 huruf tanpa koma terbelah jadi dua audio di tengah
+# kata (ditemukan tinjauan kode 2026-09-16).
+BATAS_UTUH = 200
+
 # Akhir kalimat: tanda baca Jepang dan Latin (beserta kurung atau kutip
 # penutup yang menempel), baris baru, dan titik yang diikuti spasi atau akhir
 # teks. Syarat titik itu karena kalimat Indonesia milik LYRA juga lewat sini —
@@ -69,7 +76,8 @@ async def jadikan_data_uri(
     return "data:audio/mpeg;base64," + base64.b64encode(data).decode("ascii")
 
 
-def pecah_ucapan(teks: str, batas: int = BATAS_POTONGAN) -> list[str]:
+def pecah_ucapan(teks: str, batas: int = BATAS_POTONGAN,
+                 utuh: int = BATAS_UTUH) -> list[str]:
     """Pecah teks jadi potongan untuk dibuat audionya satu per satu.
 
     KENAPA: audio edge-tts baru bisa dikirim setelah seluruhnya jadi, jadi satu
@@ -78,15 +86,26 @@ def pecah_ucapan(teks: str, batas: int = BATAS_POTONGAN) -> list[str]:
     yang pertama diputar — edge-tts membuat audio sekitar 12 kali lebih cepat
     dari lama audionya (diukur 2026-09-15).
 
+    Teks sampai `utuh` huruf tidak dipotong sama sekali — lihat BATAS_UTUH.
+
     Potongan berhenti di akhir kalimat, bukan di huruf ke-N, dengan alasan
     yang sama seperti ambil_ringkasan(): suara yang putus di tengah kata
     langsung terasa rusak. Hanya kalimat yang sendirian melebihi batas yang
-    dipotong di koma, dan yang tanpa koma dipotong keras.
+    dipotong — di koma, lalu di spasi, baru kalau tidak ada keduanya keras.
+
+    Potongan yang tidak berisi satu huruf pun dibuang: edge-tts menolaknya
+    dengan NoAudioReceived, dan satu potongan gagal menghentikan seluruh sisa
+    bacaan. Dicoba 2026-09-16: '……。', '――', dan '」' semuanya ditolak.
     """
+    teks = (teks or "").strip()
+    if len(teks) <= utuh:
+        return [teks] if _berhuruf(teks) else []
     potongan: list[str] = []
     kini = ""
-    for kalimat in _kalimat(teks or ""):
+    for kalimat in _kalimat(teks):
         for bagian in _pecah_panjang(kalimat, batas):
+            if not _berhuruf(bagian):
+                continue
             if kini and len(kini) + 1 + len(bagian) > batas:
                 potongan.append(kini)
                 kini = bagian
@@ -95,6 +114,10 @@ def pecah_ucapan(teks: str, batas: int = BATAS_POTONGAN) -> list[str]:
     if kini:
         potongan.append(kini)
     return potongan
+
+
+def _berhuruf(teks: str) -> bool:
+    return any(c.isalnum() for c in teks)
 
 
 def _kalimat(teks: str) -> list[str]:
@@ -113,11 +136,17 @@ def _kalimat(teks: str) -> list[str]:
 
 
 def _pecah_panjang(kalimat: str, batas: int) -> list[str]:
-    """Kalimat yang sendirian melebihi batas: potong di koma, lalu keras."""
+    """Kalimat yang sendirian melebihi batas: potong di koma, lalu di spasi
+    terakhir, dan baru dipotong keras kalau tidak ada keduanya."""
     hasil: list[str] = []
     while len(kalimat) > batas:
-        jeda = max(kalimat[:batas].rfind(k) for k in _KOMA)
-        titik = jeda + 1 if jeda > 0 else batas
+        kepala = kalimat[:batas]
+        jeda = max(kepala.rfind(k) for k in _KOMA)
+        if jeda > 0:
+            titik = jeda + 1
+        else:
+            spasi = kepala.rfind(" ")
+            titik = spasi if spasi > 0 else batas
         hasil.append(kalimat[:titik].strip())
         kalimat = kalimat[titik:].strip()
     if kalimat:
