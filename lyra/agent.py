@@ -531,6 +531,7 @@ Aturannya:
         potongan: list[str] = []
         ditolak: list[str] = []
         tumbuh = ""
+        tumbuh_terkirim: str | None = None
         while True:
             baris = await self._proc.stdout.readline()
             if not baris:
@@ -550,7 +551,14 @@ Aturannya:
                     delta = ev.get("delta", {})
                     if delta.get("type") == "text_delta":
                         tumbuh += delta.get("text", "")
-                        await saat_tumbuh(bersihkan_tumbuh(tumbuh))
+                        bersih = bersihkan_tumbuh(tumbuh)
+                        # Selagi versi ucapan Jepang ditulis, teks bersihnya
+                        # tidak berubah sama sekali — penanda yang belum
+                        # ditutup disembunyikan. Mengirimnya ulang di setiap
+                        # potongan hanya memaksa halaman menggambar ulang.
+                        if bersih != tumbuh_terkirim:
+                            tumbuh_terkirim = bersih
+                            await saat_tumbuh(bersih)
                 continue
 
             if jenis == "system":

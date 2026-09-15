@@ -586,6 +586,31 @@ def test_penanda_ucap_disembunyikan_selagi_diketik():
     assert bersihkan_tumbuh("Beres.\n[UCAP 直したよ。]") == "Beres."
 
 
+async def test_teks_tumbuh_yang_tidak_berubah_tidak_dikirim_ulang():
+    """Selagi model menulis versi ucapan Jepang yang panjang, teks bersihnya
+    tidak berubah sama sekali — penanda yang belum ditutup disembunyikan.
+    Mengirim ulang teks yang sama di setiap potongan aliran berarti ratusan
+    pesan WebSocket yang memaksa halaman menggambar ulang untuk apa-apa."""
+    def delta(teks: str) -> bytes:
+        return json.dumps({"type": "stream_event", "event": {
+            "type": "content_block_delta",
+            "delta": {"type": "text_delta", "text": teks}}}).encode() + b"\n"
+
+    jawaban = "Beres.\n[UCAP 一行目。 | Selesai.]"
+    otak = Otak(KonfigPalsu(None))
+    otak._proc = ProsesPalsu(keluaran=[
+        delta("Beres."), delta("\n[UCAP 一"), delta("行目。"),
+        delta(" | Selesai.]"), *_balasan(jawaban)])
+    terkirim = []
+
+    async def saat_tumbuh(teks):
+        terkirim.append(teks)
+
+    await otak.jalankan("perbaiki", saat_tumbuh=saat_tumbuh)
+
+    assert terkirim == ["Beres.", "Beres.\nSelesai."]
+
+
 def test_penanda_ucap_berbaris_banyak_disembunyikan_selagi_diketik():
     """Versi ucapan jawaban panjang diketik berbaris-baris, dan selama belum
     ditutup ia tidak boleh berkelebat di layar."""
