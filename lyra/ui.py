@@ -15,6 +15,8 @@ Telinga.tanya_izin() lalu langsung ke halaman — modul ini tidak terlibat.
 """
 from __future__ import annotations
 
+import asyncio
+
 from lyra import sistem, tts
 from lyra.tugas import Tugas
 
@@ -35,6 +37,13 @@ class Tampilan:
         self.telinga = telinga
         self.laju = laju
         self.nada = nada
+        # Terus naik selama umur proses. Halaman memakainya untuk menolak
+        # potongan milik bacaan yang sudah dipotong pengguna.
+        self._nomor_bacaan = 0
+        # Disimpan, bukan cuma dibuat: event loop hanya memegang referensi
+        # lemah ke task, jadi task yang tidak disimpan bisa lenyap di tengah
+        # jalan tanpa galat apa pun.
+        self._bacaan: asyncio.Task | None = None
 
     async def tanya_buka(self, url: str) -> tuple[bool, str]:
         """Tanyakan ke pengguna sebelum membuka sebuah URL.
@@ -207,14 +216,61 @@ class Tampilan:
         }})
 
     async def ucapkan(self, teks: str, suara: str) -> None:
-        """Buat audio lalu kirim ke browser untuk dimainkan.
+        """Mulai membacakan teks, lalu langsung kembali.
 
-        Kegagalan suara tidak boleh menghentikan LYRA — hasilnya masih
-        terbaca di halaman.
+        KENAPA TIDAK DITUNGGU: loop utama menunggu satu_putaran(), dan
+        satu_putaran() menunggu ini. Jawaban 1.248 huruf butuh 18,5 detik
+        untuk dijadikan audio (diukur 2026-09-15) — perintah yang diucapkan
+        selama itu baru diproses setelahnya.
+
+        Nomor bacaan dikirim ke halaman SEBELUM audio apa pun dibuat. Potongan
+        pertama baru tiba satu-dua detik kemudian; kalau pengguna menekan
+        hotkey di jendela itu dan halaman belum tahu nomornya, potongan yang
+        datang belakangan dianggap bacaan baru dan berbunyi selagi mikrofon
+        mendengarkan.
+
+        Bacaan baru membatalkan bacaan lama, sama seperti halaman memotong
+        suara lama begitu suara baru datang.
+        """
+        potongan = tts.pecah_ucapan(teks)
+        if not potongan:
+            return
+        self.hentikan_suara()
+        self._nomor_bacaan += 1
+        nomor = self._nomor_bacaan
+        await self.telinga.kirim({"bacaan": nomor})
+        # Bacaan lain bisa dimulai selagi pesan di atas dikirim — misalnya
+        # pengumuman izin. Yang lebih baru menang; yang ini tidak jadi.
+        if nomor != self._nomor_bacaan:
+            return
+        self._bacaan = asyncio.create_task(
+            self._bacakan(nomor, potongan, suara))
+
+    def hentikan_suara(self) -> None:
+        """Batalkan pembuatan audio bacaan yang sedang berjalan, kalau ada.
+
+        Halaman sudah berhenti memutar lebih dulu begitu pengguna memberi
+        perintah; ini membereskan sisi Python supaya audio yang tidak akan
+        didengar tidak terus dibuat dan berebut jaringan dengan giliran baru.
+        """
+        if self._bacaan is not None and not self._bacaan.done():
+            self._bacaan.cancel()
+        self._bacaan = None
+
+    async def _bacakan(self, nomor: int, potongan: list[str], suara: str) -> None:
+        """Buat audio tiap potongan berurutan dan kirim satu per satu.
+
+        Kegagalan suara tidak boleh menghentikan LYRA — jawabannya masih
+        terbaca di halaman. Potongan yang gagal menghentikan sisa bacaannya,
+        bukan dilompati: cerita yang meloncat di tengah lebih membingungkan
+        daripada suara yang berhenti.
         """
         try:
-            audio = await tts.jadikan_data_uri(teks, suara, self.laju, self.nada)
+            for bagian in potongan:
+                audio = await tts.jadikan_data_uri(
+                    bagian, suara, self.laju, self.nada)
+                if not audio:
+                    return
+                await self.telinga.kirim({"suara": audio, "bacaan": nomor})
         except Exception:
             return
-        if audio:
-            await self.telinga.kirim({"suara": audio})

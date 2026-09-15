@@ -1,5 +1,7 @@
+import asyncio
 from datetime import date, datetime
 
+from lyra import ui
 from lyra.agenda import Agenda
 from lyra.kejadian import Catatan
 from lyra.sistem import Metrik
@@ -236,3 +238,157 @@ async def test_tanya_klik_meneruskan_penolakan():
     boleh, alasan = await Tampilan(telinga).tanya_klik("Hapus", "https://a.test")
     assert not boleh
     assert "olak" in alasan
+
+
+# ---------- bacaan suara di latar ----------
+
+class TtsPalsu:
+    """Pengganti edge-tts: tanpa jaringan, dan bisa ditahan di tengah jalan."""
+
+    def __init__(self, gagal_pada: str | None = None):
+        self.dibuat: list[str] = []
+        self.lepas = asyncio.Event()
+        self.lepas.set()
+        self._gagal_pada = gagal_pada
+
+    async def jadikan_data_uri(self, teks, suara, laju="+0%", nada="+0Hz"):
+        await self.lepas.wait()
+        if teks == self._gagal_pada:
+            raise ConnectionError("jaringan putus")
+        self.dibuat.append(teks)
+        return f"data:{teks}"
+
+
+def _pakai_tts(monkeypatch, palsu: TtsPalsu) -> None:
+    monkeypatch.setattr(ui.tts, "jadikan_data_uri", palsu.jadikan_data_uri)
+
+
+async def _sampai(syarat, batas_detik: float = 2.0) -> None:
+    """Tunggu tugas latar sampai syarat terpenuhi, tanpa mengintip atribut
+    privat Tampilan."""
+    for _ in range(int(batas_detik / 0.01)):
+        if syarat():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("syarat tidak pernah terpenuhi")
+
+
+def _teks_panjang() -> str:
+    """Kalimat berbeda-beda, supaya tiap potongan bisa dikenali."""
+    return "".join(f"これは{i}番目の文で、ちゃんと最後まで読むよ。"
+                   for i in range(40))
+
+
+def _suara(telinga) -> list[dict]:
+    return [d for d in telinga.terkirim if "suara" in d]
+
+
+async def test_ucapkan_kembali_sebelum_audio_jadi(monkeypatch):
+    """Loop utama menunggu satu_putaran(), dan satu_putaran() menunggu ini.
+    Kalau ucapkan() menunggu audio, perintah berikutnya tertahan belasan detik
+    untuk jawaban panjang."""
+    palsu = TtsPalsu()
+    palsu.lepas.clear()                    # audionya tidak pernah jadi
+    _pakai_tts(monkeypatch, palsu)
+    t = TelingaPalsu()
+    tampilan = Tampilan(t)
+
+    await asyncio.wait_for(tampilan.ucapkan("直したよ。", "suara"), 1)
+
+    assert _suara(t) == []
+    tampilan.hentikan_suara()
+
+
+async def test_nomor_bacaan_dikirim_sebelum_potongan_pertama(monkeypatch):
+    """Potongan pertama baru tiba satu-dua detik kemudian. Kalau hotkey ditekan
+    di jendela itu dan halaman belum tahu nomornya, potongan yang datang
+    belakangan berbunyi selagi mikrofon mendengarkan."""
+    palsu = TtsPalsu()
+    palsu.lepas.clear()
+    _pakai_tts(monkeypatch, palsu)
+    t = TelingaPalsu()
+
+    await asyncio.wait_for(Tampilan(t).ucapkan("直したよ。", "suara"), 1)
+    assert t.terkirim == [{"bacaan": 1}]
+
+    palsu.lepas.set()
+    await _sampai(lambda: len(t.terkirim) == 2)
+    assert t.terkirim[1] == {"suara": "data:直したよ。", "bacaan": 1}
+
+
+async def test_potongan_terkirim_berurutan_dengan_nomor_yang_sama(monkeypatch):
+    _pakai_tts(monkeypatch, TtsPalsu())
+    t = TelingaPalsu()
+    teks = _teks_panjang()
+    harapan = ui.tts.pecah_ucapan(teks)
+    assert len(harapan) > 1
+
+    await Tampilan(t).ucapkan(teks, "suara")
+    await _sampai(lambda: len(_suara(t)) == len(harapan))
+
+    assert [d["suara"] for d in _suara(t)] == [f"data:{p}" for p in harapan]
+    assert all(d["bacaan"] == 1 for d in t.terkirim)
+
+
+async def test_bacaan_baru_membatalkan_bacaan_lama(monkeypatch):
+    """Sama seperti halaman memotong suara lama begitu suara baru datang — dan
+    sisa bacaan lama tidak boleh ikut terkirim sesudahnya."""
+    palsu = TtsPalsu()
+    palsu.lepas.clear()                    # bacaan pertama tertahan
+    _pakai_tts(monkeypatch, palsu)
+    t = TelingaPalsu()
+    tampilan = Tampilan(t)
+
+    # Dibatasi waktu: ucapkan() yang menunggu audio harus GAGAL di sini,
+    # bukan menggantungkan seluruh suite selamanya.
+    await asyncio.wait_for(tampilan.ucapkan(_teks_panjang(), "suara"), 1)
+    await asyncio.wait_for(tampilan.ucapkan("聞こえなかったよ。", "suara"), 1)
+    palsu.lepas.set()
+    await _sampai(lambda: len(_suara(t)) == 1)
+    await asyncio.sleep(0.05)              # beri kesempatan bacaan lama bocor
+
+    assert [d["bacaan"] for d in _suara(t)] == [2]
+    assert _suara(t)[0]["suara"] == "data:聞こえなかったよ。"
+
+
+async def test_hentikan_suara_membatalkan_bacaan(monkeypatch):
+    palsu = TtsPalsu()
+    palsu.lepas.clear()
+    _pakai_tts(monkeypatch, palsu)
+    t = TelingaPalsu()
+    tampilan = Tampilan(t)
+
+    await asyncio.wait_for(tampilan.ucapkan(_teks_panjang(), "suara"), 1)
+    tampilan.hentikan_suara()
+    palsu.lepas.set()
+    await asyncio.sleep(0.05)
+
+    assert _suara(t) == []
+
+
+def test_hentikan_suara_tanpa_bacaan_aman():
+    Tampilan(TelingaPalsu()).hentikan_suara()
+
+
+async def test_potongan_gagal_menghentikan_sisanya_tanpa_melempar(monkeypatch):
+    """Cerita yang meloncat di tengah lebih membingungkan daripada suara yang
+    berhenti. Dan kegagalan suara tidak boleh menjatuhkan LYRA."""
+    teks = _teks_panjang()
+    potongan = ui.tts.pecah_ucapan(teks)
+    palsu = TtsPalsu(gagal_pada=potongan[1])
+    _pakai_tts(monkeypatch, palsu)
+    t = TelingaPalsu()
+
+    await Tampilan(t).ucapkan(teks, "suara")
+    await _sampai(lambda: len(_suara(t)) == 1)
+    await asyncio.sleep(0.05)
+
+    assert [d["suara"] for d in _suara(t)] == [f"data:{potongan[0]}"]
+    assert palsu.dibuat == [potongan[0]]
+
+
+async def test_teks_kosong_tidak_mengirim_apa_pun(monkeypatch):
+    _pakai_tts(monkeypatch, TtsPalsu())
+    t = TelingaPalsu()
+    await Tampilan(t).ucapkan("   ", "suara")
+    assert t.terkirim == []
