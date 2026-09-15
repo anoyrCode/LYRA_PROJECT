@@ -4,7 +4,7 @@ kombinasi = "<ctrl>+<alt>+<space>"
 [otak]
 model = "sonnet"
 effort = "medium"
-batas_detik = 60
+batas_detik = 120
 
 [telinga]
 port = 8765

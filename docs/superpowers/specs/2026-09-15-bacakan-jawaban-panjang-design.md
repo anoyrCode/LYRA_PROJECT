@@ -422,6 +422,11 @@ Diterima tanpa perubahan:
   panel detail. Butuh model menulis `[UCAP` tanpa penutup lalu `]` telanjang
   sebelum penanda asli, dan akibatnya sebatas teks di panel detail. Pengaman
   tambahannya membuat pengurai jauh lebih rumit.
-- **Batas waktu satu giliran (`batas_detik = 60`)** belum diubah dan menunggu
-  keputusan pengguna. Cerita 634 huruf selesai dalam 23,1 detik; cerita dua
-  sampai tiga kali lebih panjang bisa mendekati batasnya.
+
+Diputuskan pengguna sesudah tinjauan:
+
+- **Batas waktu satu giliran dinaikkan dari 60 ke 120 detik** (`batas_detik`
+  di `config/lyra.toml`). Cerita 634 huruf selesai dalam 23,1 detik; cerita
+  dua sampai tiga kali lebih panjang bisa mendekati 60 detik, dan giliran yang
+  lewat batas kehilangan seluruh jawabannya. Imbalannya, Claude yang benar-
+  benar macet baru dinyatakan "terlalu lama" setelah dua menit.
