@@ -382,7 +382,9 @@ async def satu_putaran(otak, tampilan, konfig, ucap, teks: str,
     # justru bagian yang paling sulit diperiksa ulang, karena ia sudah lewat
     # begitu suaranya selesai.
     if diucapkan != hasil.ringkasan:
-        _catat(f"UCAP: {diucapkan}")
+        # Diratakan jadi satu baris: versi ucapan jawaban panjang berbaris-
+        # baris, sementara log dibaca per baris dan tiap baris diawali jam.
+        _catat("UCAP: " + " ".join(diucapkan.split()))
     await ucap(diucapkan, konfig.suara)
     await _segarkan_vault(tampilan, konfig)
 
@@ -526,6 +528,10 @@ async def jalankan() -> None:
     try:
         while True:
             teks = await telinga.tunggu_teks()
+            # Perintah baru menyela bacaan yang masih berjalan. Halaman sudah
+            # berhenti memutar lebih dulu; ini menghentikan pembuatan audio
+            # yang tidak akan didengar dan berebut jaringan dengan giliran ini.
+            tampilan.hentikan_suara()
             sekarang = loop.time()
             if sesi_kedaluwarsa(terakhir, konfig.menit_kedaluwarsa, sekarang):
                 await otak.mulai_baru()
@@ -536,6 +542,7 @@ async def jalankan() -> None:
             await _segarkan_ringkasan(tampilan, konfig, otak, mulai_proses)
             terakhir = loop.time()
     finally:
+        tampilan.hentikan_suara()
         pengumpul.cancel()
         penyapa.cancel()
         pendengar.berhenti()

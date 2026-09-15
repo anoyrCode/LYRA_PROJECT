@@ -859,3 +859,33 @@ async def test_bahasa_indonesia_tidak_menambah_baris_log_kembar(monkeypatch):
     await satu_putaran(OtakPalsu(), TampilanPalsu(), Konfig(), ucap, "halo")
 
     assert not any(b.startswith("UCAP:") for b in baris)
+
+
+async def test_jepang_berbaris_banyak_sampai_utuh_ke_speaker():
+    """Versi ucapan seluruh jawaban dibacakan apa adanya; layar tetap kalimat
+    penutup Indonesia yang pendek."""
+    diucapkan, ucap = perekam()
+    tampilan = TampilanPalsu()
+    utuh = "昔、古い図書館があった。\nそして謎は解けたんだ。"
+    otak = OtakPalsu(Hasil(ringkasan="Misterinya kepecahin.", detail="d",
+                           ucapan=utuh))
+
+    await satu_putaran(otak, tampilan, KonfigJepang(), ucap, "cerita")
+
+    assert diucapkan == [utuh]
+    assert tampilan.jawaban == ["Misterinya kepecahin."]
+
+
+async def test_ucapan_berbaris_banyak_tercatat_satu_baris(monkeypatch):
+    """Log dibaca per baris, dan tiap baris diawali jam. Versi ucapan yang
+    berbaris-baris akan memecah satu kejadian jadi beberapa baris tanpa jam —
+    dan tes di atas yang mencari awalan UCAP: tidak lagi menemukannya utuh."""
+    baris = []
+    monkeypatch.setattr(lyra.main, "_catat", baris.append)
+    _, ucap = perekam()
+    otak = OtakPalsu(Hasil(ringkasan="Misterinya kepecahin.", detail="d",
+                           ucapan="昔、古い図書館があった。\nそして謎は解けたんだ。"))
+
+    await satu_putaran(otak, TampilanPalsu(), KonfigJepang(), ucap, "cerita")
+
+    assert "UCAP: 昔、古い図書館があった。 そして謎は解けたんだ。" in baris
