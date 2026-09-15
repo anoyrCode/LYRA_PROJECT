@@ -383,3 +383,45 @@ CLAUDE.md:
   tiba, Python tetap membuat sisa potongan yang lalu diabaikan halaman —
   biayanya cuma lalu lintas jaringan ke layanan gratis. Menambah pesan balik
   dari halaman tidak sepadan untuk sekarang.
+
+## 11. Perubahan sesudah tinjauan kode (2026-09-16)
+
+Tinjauan `/code-review` atas implementasi menemukan 13 hal. Yang diperbaiki:
+
+- **LYRA bisu total setelah dinyalakan ulang dengan tab tetap terbuka.**
+  Nomor bacaan di halaman bertahan melewati sambung ulang, sementara proses
+  baru menghitung dari 1. Setiap `ws.onopen` kini me-reset nomornya.
+- **Halaman hanya memutar bacaan yang diumumkan kepadanya.** Tab yang
+  tersambung ulang atau dimuat ulang di tengah bacaan tidak lagi memutar
+  cerita dari tengah. Bacaan yang diumumkan selagi suara dimatikan langsung
+  dianggap dipotong, jadi menyalakan suara lagi tidak melanjutkannya.
+- **Bacaan yang diumumkan selagi mikrofon mendengarkan tidak diputar,** dan
+  pantulan `{ucapan}` — tanda Python memulai giliran baru — menghentikan sisa
+  bacaan lama dari jalur masuk mana pun.
+- **Jeda dari luar (tombol media keyboard) menghentikan bacaan.** Dulu
+  antreannya macet dengan orb terus beriak. Pemeriksaannya wajib memakai
+  `ended`, karena saat audio habis 'pause' datang lebih dulu daripada 'ended'.
+- **Hotkey ikut menghentikan pembuatan audio di Python** (`picu_dengar`). Ikon
+  suara dan tombol mikrofon yang ditekan tanpa berbicara masih hanya
+  menghentikan halaman — bagian 10 tetap berlaku untuk keduanya.
+- **`[UCAPテスト` tanpa spasi kini terbaca.** `\b` menganggap huruf Jepang
+  sebagai huruf kata; diganti batas yang hanya menolak huruf latin. Model juga
+  dilarang memakai `[` dan `]` di kedua sisi, bukan hanya sisi kiri.
+- **`pecah_ucapan`:** teks sampai 200 huruf (`BATAS_UTUH`, sama dengan
+  `BATAS_RINGKASAN`) tidak dipotong, supaya mode `id` benar-benar tidak
+  berubah; pemotongan keras mundur ke spasi terakhir; potongan tanpa huruf
+  dibuang karena edge-tts menolaknya dengan `NoAudioReceived`.
+- **Teks tumbuh yang tidak berubah tidak dikirim ulang** selama model menulis
+  versi ucapan Jepang.
+- Uji halaman dan tes baris baru diperkuat, supaya regresi yang sama
+  tertangkap.
+
+Diterima tanpa perubahan:
+
+- **`[UCAP` yang lupa ditutup bisa menelan baris sampai `]` berikutnya** dari
+  panel detail. Butuh model menulis `[UCAP` tanpa penutup lalu `]` telanjang
+  sebelum penanda asli, dan akibatnya sebatas teks di panel detail. Pengaman
+  tambahannya membuat pengurai jauh lebih rumit.
+- **Batas waktu satu giliran (`batas_detik = 60`)** belum diubah dan menunggu
+  keputusan pengguna. Cerita 634 huruf selesai dalam 23,1 detik; cerita dua
+  sampai tiga kali lebih panjang bisa mendekati batasnya.

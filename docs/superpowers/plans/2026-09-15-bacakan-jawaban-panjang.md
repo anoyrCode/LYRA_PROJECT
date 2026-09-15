@@ -1743,6 +1743,6 @@ git add CLAUDE.md docs/superpowers/specs/2026-09-15-bacakan-jawaban-panjang-desi
 git commit -m "docs: catat pembacaan jawaban panjang dan dua balapan antrean suara"
 ```
 
-- [ ] **Step 8: Tinjau kode sebelum menawarkan push**
+- [x] **Step 8: Tinjau kode sebelum menawarkan push**
 
 Jalankan `/code-review` untuk seluruh perubahan sejak commit spec `03fdb95`. Tangani temuannya dengan `superpowers:receiving-code-review` (periksa dulu, jangan langsung menurut), dan setiap perbaikan dapat tesnya sendiri dan commit terpisah. Baru sesudah tinjauan bersih, tawarkan push ke pengguna — jangan push sendiri.

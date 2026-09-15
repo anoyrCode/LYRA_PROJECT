@@ -39,7 +39,7 @@ yang dijalankan Claude selama sesi pengembangan). Cek dengan
 ## Menguji
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest              # 475 tes, semua harus lulus
+.\.venv\Scripts\python.exe -m pytest              # 481 tes, semua harus lulus
 .\.venv\Scripts\python.exe -m pytest -m "not jaringan"   # tanpa internet
 ```
 
@@ -321,20 +321,26 @@ baru bisa dikirim setelah seluruhnya jadi. Diukur 2026-09-15: jawaban 1.248
 huruf butuh 18,5 detik — hening selama itu setelah jawabannya muncul.
 `tts.pecah_ucapan()` memotongnya per ~150 huruf di akhir kalimat, dan
 `Tampilan.ucapkan()` membuat serta mengirim potongan satu per satu dari tugas
-latar, lalu langsung kembali. Diukur ujung-ke-ujung 2026-09-16: cerita 634
+latar, lalu langsung kembali. Teks sampai 200 huruf (`BATAS_UTUH`) tetap satu
+MP3, supaya mode `id` — yang hanya mengucapkan ringkasan sependek itu —
+benar-benar tidak berubah. Diukur ujung-ke-ujung 2026-09-16: cerita 634
 huruf tiba sebagai jawaban 23,1 detik setelah perintah, dan potongan audio
 pertamanya 3,2 detik sesudah itu (5 potongan). Jangan kembalikan ke menunggu:
 loop utama menunggu `satu_putaran()`, jadi perintah berikutnya ikut tertahan.
 
-**Bacaan bernomor; potongan milik bacaan yang dipotong ditolak halaman.**
-Hotkey, tombol mikrofon, chip, kotak ketik, dan mematikan ikon suara
-menghentikan bacaan. Menghentikan audio saja tidak cukup, karena dua balapan:
-Python terus mengirim potongan sampai perintah berikutnya tiba, dan potongan
-pertama baru tiba satu-dua detik setelah jawaban. Karena itu Python
-mengumumkan `{"bacaan": n}` SEBELUM audio pertama dibuat, dan halaman
-menandai nomor terakhir yang DIKETAHUI — bukan yang sedang diputar — sebagai
-dipotong. Tanpa itu potongan yang telat berbunyi selagi mikrofon
-mendengarkan. Perilaku ini diuji `tools/uji_antrean_suara.py`, bukan pytest.
+**Bacaan bernomor; halaman hanya memutar bacaan yang diumumkan kepadanya.**
+Python mengumumkan `{"bacaan": n}` SEBELUM audio pertama dibuat, lalu
+mengirim potongan bernomor sama. Dua balapan membuat nomor ini wajib: Python
+terus mengirim potongan sampai perintah berikutnya tiba, dan potongan pertama
+baru tiba satu-dua detik setelah jawaban — tanpa nomor, potongan yang telat
+berbunyi selagi mikrofon mendengarkan. Bacaan berhenti karena hotkey, tombol
+mikrofon, chip, kotak ketik, ikon suara, jeda dari tombol media, atau pantulan
+`{ucapan}` saat Python memulai giliran baru; bacaan yang DIUMUMKAN selagi
+suara dimatikan atau mikrofon mendengarkan langsung dianggap dipotong.
+**Setiap sambungan WebSocket baru me-reset nomornya.** LYRA yang dinyalakan
+ulang menghitung dari 1 lagi, dan tab yang tetap terbuka dulu menolak semua
+bacaannya — LYRA bisu total tanpa galat (ditemukan tinjauan kode 2026-09-16).
+Perilaku ini diuji `tools/uji_antrean_suara.py`, bukan pytest.
 
 **Nada suara edge-tts jangan lebih dari ~+30Hz.** Di atas itu suaranya
 digeser (bukan dibentuk ulang) dan terdengar tipis/palsu — dikeluhkan
