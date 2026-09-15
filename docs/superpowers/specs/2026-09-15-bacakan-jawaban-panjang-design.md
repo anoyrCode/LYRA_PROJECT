@@ -317,9 +317,12 @@ halaman:
 5. Bacaan yang lebih baru memotong bacaan lama; potongan bacaan lama yang
    datang terlambat diabaikan.
 
-Chrome headless menolak memutar audio tanpa gestur pengguna, jadi alat itu
-perlu `--autoplay-policy=no-user-gesture-required`. Proses Chrome dibersihkan
-dengan `taskkill /PID <pid> /T /F`, bukan `terminate()` (lihat CLAUDE.md).
+Ujinya ada di `tools/uji_antrean_suara.py`. Audio diganti tiruan yang
+"selesai" setelah beberapa ratus milidetik — yang diuji logika antrean dan
+pemotongan, bukan kemampuan Chrome memutar MP3 — jadi Chrome tidak perlu
+`--autoplay-policy`, dan penolakan autoplay bisa ditiru dengan sengaja.
+Proses Chrome dibersihkan dengan `taskkill /PID <pid> /T /F`, bukan
+`terminate()` (lihat CLAUDE.md).
 
 ### 7.3 Ujung-ke-ujung dengan Claude asli
 

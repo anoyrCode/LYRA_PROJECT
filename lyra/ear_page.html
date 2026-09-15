@@ -1356,6 +1356,7 @@
   chipSaran.addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
     if (!chip || !ws || ws.readyState !== WebSocket.OPEN) return;
+    hentikanSuara();                 // perintah baru menyela bacaan
     ws.send(JSON.stringify({ teks: chip.textContent }));
     keadaan('kerja', 'mengerjakan');
   });
@@ -1368,6 +1369,7 @@
     if (e.key !== 'Enter') return;
     const teks = ketikEl.value.trim();
     if (!teks || !ws || ws.readyState !== WebSocket.OPEN) return;
+    hentikanSuara();                 // perintah baru menyela bacaan
     ws.send(JSON.stringify({ teks }));
     ketikEl.value = '';
     keadaan('kerja', 'mengerjakan');
@@ -1380,6 +1382,9 @@
   let suaraMati = false;
   tombolSuara.addEventListener('click', () => {
     suaraMati = !suaraMati;
+    // Bacaan panjang yang sedang berjalan ikut berhenti — dulu ikon ini hanya
+    // membuang suara berikutnya, dan cerita empat menit terus terdengar.
+    if (suaraMati) hentikanSuara();
     tombolSuara.classList.toggle('mati', suaraMati);
     const label = suaraMati ? 'Nyalakan suara' : 'Matikan suara';
     tombolSuara.title = label;
@@ -1743,28 +1748,83 @@
   /* ---------- suara balasan ---------- */
   /* Audio dibuat di Python oleh edge-tts lalu dikirim sebagai data URI.
      Browser yang memutarnya: pemutar PowerShell terbukti tidak andal —
-     MediaPlayer Windows gagal membaca MP3-nya lalu diam saja. */
-  let audioAktif = null;
+     MediaPlayer Windows gagal membaca MP3-nya lalu diam saja.
 
-  function bunyikan(dataUri) {
+     Satu jawaban datang sebagai BACAAN bernomor yang terdiri dari beberapa
+     potongan. Dulu satu MP3 utuh, dan jawaban panjang berarti 18,5 detik
+     hening sampai audionya jadi (diukur 2026-09-15). Potongan diputar
+     berurutan; bacaan yang lebih baru memotong yang lama. */
+  let audioAktif = null;
+  let antreanSuara = [];
+  let bacaanDiputar = 0;    // nomor bacaan yang potongannya sedang diputar
+  let bacaanTerakhir = 0;   // nomor terbesar yang pernah diumumkan Python
+  let bacaanDipotong = 0;   // bacaan bernomor ≤ ini sudah dihentikan
+
+  function lepasAudio() {
+    if (!audioAktif) return;
+    const a = audioAktif;
+    audioAktif = null;        // dikosongkan dulu: kejadian milik `a` yang
+    a.pause();                // datang sesudah ini harus diabaikan
+  }
+
+  /* Berhenti bicara, dan tolak sisa potongan bacaan yang sama.
+
+     Menghentikan audio saja tidak cukup: Python terus membuat dan mengirim
+     potongan sampai perintah berikutnya tiba, dan tanpa penolakan bernomor
+     potongan susulan langsung melanjutkan cerita di tengah pengguna bicara.
+
+     Yang ditandai nomor TERAKHIR YANG DIKETAHUI, bukan yang sedang diputar.
+     Python mengumumkan nomor bacaan sebelum audio pertamanya jadi — kalau
+     hotkey ditekan di jendela satu-dua detik itu, bacaan yang belum berbunyi
+     pun ikut ditolak, bukannya berbunyi selagi mikrofon mendengarkan. */
+  function hentikanSuara() {
+    bacaanDipotong = Math.max(bacaanDipotong, bacaanTerakhir);
+    antreanSuara = [];
+    lepasAudio();
+    window.J.bersuara = false;
+  }
+
+  function terimaSuara(d) {
+    bacaanTerakhir = Math.max(bacaanTerakhir, d.bacaan);
     /* Dimatikan lewat ikon di pojok kanan atas. Audionya dibuang di sini,
        bukan di Python: jawabannya tetap muncul di layar dan LYRA tetap
        bekerja seperti biasa — yang hilang cuma suaranya. */
-    if (suaraMati) return;
-    if (audioAktif) { audioAktif.pause(); audioAktif = null; }
+    if (!d.suara || suaraMati || d.bacaan <= bacaanDipotong) return;
+    if (d.bacaan < bacaanDiputar) return;       // sisa bacaan lama yang telat
+    if (d.bacaan > bacaanDiputar) {             // bacaan baru memotong yang lama
+      antreanSuara = [];
+      lepasAudio();
+      bacaanDiputar = d.bacaan;
+    }
+    antreanSuara.push(d.suara);
+    if (!audioAktif) putarBerikutnya();
+  }
+
+  function putarBerikutnya() {
+    const dataUri = antreanSuara.shift();
+    if (!dataUri) { window.J.bersuara = false; return; }
     const a = new Audio(dataUri);
     audioAktif = a;
     // Selagi LYRA bicara, orb-nya beriak — sama seperti keadaan "speaking"
     // di APEX, tapi dipicu suara yang benar-benar sedang diputar.
     window.J.bersuara = true;
-    const selesai = () => { if (audioAktif === a) window.J.bersuara = false; };
-    a.addEventListener('ended', selesai);
-    a.addEventListener('error', selesai);
-    a.addEventListener('pause', selesai);
-    a.play().catch(() => {
-      window.J.bersuara = false;
+    const lanjut = () => {
+      if (audioAktif !== a) return;
+      audioAktif = null;
+      putarBerikutnya();
+    };
+    a.addEventListener('ended', lanjut);
+    a.addEventListener('error', lanjut);
+    a.play().catch((e) => {
+      if (audioAktif !== a) return;             // dihentikan sebelum sempat main
+      // Potongan yang rusak dilewati; hanya penolakan autoplay yang butuh
+      // pengguna. Dulu setiap kegagalan memunculkan pesan klik di bawah.
+      if (!e || e.name !== 'NotAllowedError') { lanjut(); return; }
       // Chrome menolak memutar sebelum ada interaksi pengguna di halaman.
-      // Setelah tombol pernah diklik sekali, ini tidak terjadi lagi.
+      // Setelah tombol pernah diklik sekali, ini tidak terjadi lagi. Sisa
+      // bacaannya ikut ditolak, jadi pesan ini muncul sekali per bacaan,
+      // bukan sekali per potongan.
+      hentikanSuara();
       giliran('lyra', 'Klik halaman ini sekali supaya Chrome mengizinkan suara.',
               'kosong');
     });
@@ -1803,7 +1863,7 @@
       let d; try { d = JSON.parse(e.data); } catch (_) { return; }
 
       if (d.perintah === 'dengar') { dengar(d.bahasa || BAHASA); return; }
-      if (d.suara) bunyikan(d.suara);
+      if (d.bacaan) terimaSuara(d);
       if (d.izin) tanyakan(d.izin);
       if (d.izin_tutup) tutupIzin();
       if (d.keadaan) keadaan(d.keadaan, d.status);
@@ -1823,6 +1883,10 @@
   }
 
   function dengar(bahasa) {
+    // Mulai bicara berarti menyela: suara LYRA berhenti dulu, bahkan kalau
+    // pengenalan suara tidak tersedia. Menekan hotkey lalu diam pun cukup
+    // untuk menghentikan bacaan panjang.
+    hentikanSuara();
     if (!SR) return;
     const r = new SR();
     r.lang = bahasa;
