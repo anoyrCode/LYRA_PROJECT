@@ -1756,8 +1756,8 @@
      berurutan; bacaan yang lebih baru memotong yang lama. */
   let audioAktif = null;
   let antreanSuara = [];
+  let bacaanDiumumkan = 0;  // nomor bacaan terakhir yang diumumkan ke halaman ini
   let bacaanDiputar = 0;    // nomor bacaan yang potongannya sedang diputar
-  let bacaanTerakhir = 0;   // nomor terbesar yang pernah diumumkan Python
   let bacaanDipotong = 0;   // bacaan bernomor ≤ ini sudah dihentikan
 
   function lepasAudio() {
@@ -1773,25 +1773,51 @@
      potongan sampai perintah berikutnya tiba, dan tanpa penolakan bernomor
      potongan susulan langsung melanjutkan cerita di tengah pengguna bicara.
 
-     Yang ditandai nomor TERAKHIR YANG DIKETAHUI, bukan yang sedang diputar.
+     Yang ditandai nomor TERAKHIR YANG DIUMUMKAN, bukan yang sedang diputar.
      Python mengumumkan nomor bacaan sebelum audio pertamanya jadi — kalau
      hotkey ditekan di jendela satu-dua detik itu, bacaan yang belum berbunyi
      pun ikut ditolak, bukannya berbunyi selagi mikrofon mendengarkan. */
   function hentikanSuara() {
-    bacaanDipotong = Math.max(bacaanDipotong, bacaanTerakhir);
+    bacaanDipotong = Math.max(bacaanDipotong, bacaanDiumumkan);
     antreanSuara = [];
     lepasAudio();
     window.J.bersuara = false;
   }
 
+  /* Sambungan baru dimulai dari nol. LYRA yang dinyalakan ulang menghitung
+     bacaan dari 1 lagi, sementara tab yang tetap terbuka masih menyimpan
+     nomor lama — tanpa ini setiap bacaan dari proses baru dianggap sisa
+     bacaan lama dan ditolak, dan LYRA bisu total tanpa galat apa pun.
+     Ditemukan tinjauan kode 2026-09-16, direproduksi di Chrome headless. */
+  function mulaiSambunganSuara() {
+    hentikanSuara();
+    bacaanDiumumkan = bacaanDiputar = bacaanDipotong = 0;
+  }
+
   function terimaSuara(d) {
-    bacaanTerakhir = Math.max(bacaanTerakhir, d.bacaan);
+    if (!d.suara) {
+      /* Pengumuman bacaan baru. Yang diumumkan selagi suara dimatikan atau
+         selagi mikrofon mendengarkan langsung dianggap dipotong: yang pertama
+         supaya menyalakan suara lagi tidak melanjutkan cerita dari tengah,
+         yang kedua supaya suara LYRA tidak ikut tertangkap pengenalan suara. */
+      bacaanDiumumkan = d.bacaan;
+      if (suaraMati || akar.classList.contains('dengar')) {
+        bacaanDipotong = Math.max(bacaanDipotong, d.bacaan);
+      }
+      return;
+    }
+    /* Potongan hanya diputar untuk bacaan yang diumumkan ke halaman INI. Tab
+       yang tersambung ulang atau dimuat ulang di tengah bacaan tidak pernah
+       melihat pengumumannya, dan memutarnya berarti cerita mulai dari tengah.
+       Sisa bacaan lama yang datang telat tertolak oleh aturan yang sama. */
+    if (d.bacaan !== bacaanDiumumkan || d.bacaan <= bacaanDipotong) return;
     /* Dimatikan lewat ikon di pojok kanan atas. Audionya dibuang di sini,
        bukan di Python: jawabannya tetap muncul di layar dan LYRA tetap
-       bekerja seperti biasa — yang hilang cuma suaranya. */
-    if (!d.suara || suaraMati || d.bacaan <= bacaanDipotong) return;
-    if (d.bacaan < bacaanDiputar) return;       // sisa bacaan lama yang telat
-    if (d.bacaan > bacaanDiputar) {             // bacaan baru memotong yang lama
+       bekerja seperti biasa — yang hilang cuma suaranya. Bacaannya ikut
+       ditandai dipotong, supaya menyalakan suara lagi tidak melanjutkannya
+       dari tengah. */
+    if (suaraMati) { bacaanDipotong = d.bacaan; return; }
+    if (d.bacaan !== bacaanDiputar) {           // bacaan baru memotong yang lama
       antreanSuara = [];
       lepasAudio();
       bacaanDiputar = d.bacaan;
@@ -1815,6 +1841,13 @@
     };
     a.addEventListener('ended', lanjut);
     a.addEventListener('error', lanjut);
+    // Jeda dari luar — tombol media keyboard atau kontrol media Chrome —
+    // berarti pengguna ingin diam, jadi bacaannya dihentikan. Tanpa ini
+    // antrean macet dengan orb terus beriak. `ended` diperiksa karena saat
+    // audio habis, 'pause' datang LEBIH DULU daripada 'ended'.
+    a.addEventListener('pause', () => {
+      if (audioAktif === a && !a.ended) hentikanSuara();
+    });
     a.play().catch((e) => {
       if (audioAktif !== a) return;             // dihentikan sebelum sempat main
       // Potongan yang rusak dilewati; hanya penolakan autoplay yang butuh
@@ -1839,6 +1872,7 @@
     ws = new WebSocket(`ws://127.0.0.1:${PORT}`);
 
     ws.onopen = () => {
+      mulaiSambunganSuara();
       siap = true;
       bicaraEl.disabled = !SR;
       // Kotak ketik tidak bergantung pada SpeechRecognition: justru ini
@@ -1867,7 +1901,10 @@
       if (d.izin) tanyakan(d.izin);
       if (d.izin_tutup) tutupIzin();
       if (d.keadaan) keadaan(d.keadaan, d.status);
-      if (d.ucapan)  { tumbuhAktif = null; giliran('anda', d.ucapan, 'ucapan'); }
+      // Pantulan perintah = Python memulai giliran baru. Sisa bacaan giliran
+      // sebelumnya yang sudah terlanjur terkirim berhenti di sini, dari jalur
+      // masuk mana pun perintahnya datang.
+      if (d.ucapan)  { hentikanSuara(); tumbuhAktif = null; giliran('anda', d.ucapan, 'ucapan'); }
       if (d.berpikir !== undefined) berpikir(d.berpikir);
       if (d.tumbuh !== undefined) tumbuhkan(d.tumbuh);
       if (d.jawaban) selesaikan(d.jawaban);

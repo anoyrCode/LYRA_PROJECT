@@ -3,7 +3,8 @@
 Alat pengembangan, bukan bagian dari LYRA yang berjalan. pytest tidak
 menjangkau perilaku halaman (lihat periksa_halaman.py), padahal logika antrean
 suara penuh balapan: potongan yang datang telat, hotkey yang ditekan sebelum
-potongan pertama tiba, bacaan baru yang memotong bacaan lama.
+potongan pertama tiba, bacaan baru yang memotong bacaan lama, LYRA yang
+dinyalakan ulang selagi tabnya tetap terbuka.
 
 Telinga sungguhan dinyalakan di port cadangan, supaya halaman yang diuji
 persis halaman yang dilayani LYRA — termasuk isian __PORT_WS__ — lalu pesan
@@ -12,7 +13,9 @@ bacaan disuntikkan lewat penangan WebSocket halaman itu sendiri.
 Audio diganti tiruan yang "selesai" setelah beberapa ratus milidetik. Yang
 diuji logika antrean dan pemotongan, bukan kemampuan Chrome memutar MP3 —
 itu sudah dipakai LYRA sejak awal. Karena itu Chrome tidak perlu
---autoplay-policy.
+--autoplay-policy. Urutan kejadian tiruannya meniru elemen media sungguhan,
+karena di situlah jebakannya: saat audio habis, 'pause' datang LEBIH DULU
+daripada 'ended'.
 
 Jalankan dari akar proyek:
 
@@ -44,20 +47,32 @@ SKRIP = r"""
   const berbunyi = () => audioAktif !== null;
 
   // Audio tiruan: "selesai" setelah ms yang tertulis di alamatnya, "p:nama:ms".
+  // Seperti elemen media sungguhan: saat habis, 'pause' datang lebih dulu
+  // dengan `ended` sudah true, baru 'ended'; dan pause() mengirim 'pause'
+  // secara tertunda, bukan seketika.
   const diputar = [];
   let tolakPutar = false;
   class AudioTiruan extends EventTarget {
-    constructor(src) { super(); this.src = src; this._t = null; }
+    constructor(src) {
+      super(); this.src = src; this._t = null; this.ended = false;
+    }
     play() {
       if (tolakPutar) {
         return Promise.reject(new DOMException('ditolak', 'NotAllowedError'));
       }
       diputar.push(this.src);
       const ms = Number(this.src.split(':')[2]);
-      this._t = setTimeout(() => this.dispatchEvent(new Event('ended')), ms);
+      this._t = setTimeout(() => {
+        this.ended = true;
+        this.dispatchEvent(new Event('pause'));
+        this.dispatchEvent(new Event('ended'));
+      }, ms);
       return Promise.resolve();
     }
-    pause() { clearTimeout(this._t); }
+    pause() {
+      clearTimeout(this._t);
+      setTimeout(() => this.dispatchEvent(new Event('pause')), 0);
+    }
   }
   window.Audio = AudioTiruan;
 
@@ -92,6 +107,7 @@ SKRIP = r"""
   hasil.potonganPertamaDitolak = diputar.length === 0;
 
   // 4. Kotak ketik, chip, dan ikon suara masing-masing memotong.
+  keadaan('diam', 'siap');
   pesan({ bacaan: 4 });
   pesan({ bacaan: 4, suara: 'p:4a:2000' });
   await tidur(100);
@@ -99,12 +115,14 @@ SKRIP = r"""
   ketikEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
   hasil.ketikMemotong = !berbunyi();
 
+  keadaan('diam', 'siap');
   pesan({ bacaan: 5 });
   pesan({ bacaan: 5, suara: 'p:5a:2000' });
   await tidur(100);
   chipSaran.querySelector('.chip').click();
   hasil.chipMemotong = !berbunyi();
 
+  keadaan('diam', 'siap');
   pesan({ bacaan: 6 });
   pesan({ bacaan: 6, suara: 'p:6a:2000' });
   await tidur(100);
@@ -128,7 +146,8 @@ SKRIP = r"""
   hasil.baruMemotongLama = JSON.stringify(diputar) ===
     JSON.stringify(['p:8a:2000', 'p:9a:150']);
 
-  // 6. Chrome menolak memutar: pesan "klik halaman" muncul sekali per bacaan.
+  // 6. Chrome menolak memutar: pesan "klik halaman" muncul sekali per bacaan,
+  //    dan antreannya benar-benar berhenti — bukan macet dengan orb beriak.
   const hitung = () =>
     document.body.textContent.split('Klik halaman ini sekali').length - 1;
   const sebelum = hitung();
@@ -140,6 +159,72 @@ SKRIP = r"""
   await tidur(300);
   tolakPutar = false;
   hasil.pesanKlikSekaliPerBacaan = hitung() - sebelum === 1;
+  hasil.tolakAutoplayMenghentikanAntrean = !berbunyi() &&
+    window.J.bersuara === false && antreanSuara.length === 0;
+
+  // 7. LYRA dinyalakan ulang dengan tab tetap terbuka: sambungan baru, dan
+  //    nomor bacaannya mulai dari 1 lagi. Halaman tidak boleh jadi bisu.
+  ws.onopen();
+  diputar.length = 0;
+  pesan({ bacaan: 1 });
+  pesan({ bacaan: 1, suara: 'p:r1:100' });
+  await tidur(250);
+  hasil.dinyalakanUlangTetapBersuara = diputar.includes('p:r1:100');
+
+  // 8. Potongan dari bacaan yang tidak pernah diumumkan ke halaman ini — tab
+  //    tersambung ulang atau dimuat ulang di tengah bacaan — tidak diputar.
+  //    Nomornya sengaja besar supaya tidak lolos hanya karena nomor lama.
+  ws.onopen();
+  diputar.length = 0;
+  pesan({ bacaan: 102, suara: 'p:u102:100' });
+  await tidur(250);
+  hasil.potonganTanpaPengumumanDitolak = diputar.length === 0;
+
+  // 9. Bacaan yang datang selagi suara dimatikan tidak dilanjutkan dari
+  //    tengah begitu suara dinyalakan lagi.
+  diputar.length = 0;
+  tombolSuara.click();                          // matikan
+  pesan({ bacaan: 103 });
+  pesan({ bacaan: 103, suara: 'p:m103a:100' });
+  pesan({ bacaan: 103, suara: 'p:m103b:100' });
+  tombolSuara.click();                          // nyalakan lagi
+  pesan({ bacaan: 103, suara: 'p:m103c:100' });
+  await tidur(250);
+  hasil.bisuLaluNyalaTidakMelanjutkan = diputar.length === 0;
+
+  // 10. Bacaan yang diumumkan selagi mikrofon mendengarkan tidak diputar —
+  //     suaranya akan ikut tertangkap pengenalan suara.
+  diputar.length = 0;
+  keadaan('dengar', 'mendengar');
+  pesan({ bacaan: 104 });
+  pesan({ bacaan: 104, suara: 'p:d104:100' });
+  await tidur(250);
+  keadaan('diam', 'siap');
+  hasil.diumumkanSaatMendengarDitolak = diputar.length === 0;
+
+  // 11. Giliran baru yang dimulai Python (pantulan {ucapan}) menghentikan
+  //     sisa bacaan lama yang sudah terlanjur terkirim.
+  diputar.length = 0;
+  pesan({ bacaan: 105 });
+  pesan({ bacaan: 105, suara: 'p:g105a:2000' });
+  pesan({ bacaan: 105, suara: 'p:g105b:100' });
+  await tidur(100);
+  pesan({ ucapan: 'perintah berikutnya' });
+  await tidur(300);
+  hasil.giliranBaruMemotong = !berbunyi() && !diputar.includes('p:g105b:100');
+
+  // 12. Jeda dari luar (tombol media keyboard) menghentikan bacaan, bukan
+  //     membuat antrean macet dengan orb terus beriak.
+  diputar.length = 0;
+  pesan({ bacaan: 106 });
+  pesan({ bacaan: 106, suara: 'p:j106a:2000' });
+  pesan({ bacaan: 106, suara: 'p:j106b:100' });
+  await tidur(100);
+  if (audioAktif) audioAktif.pause();
+  await tidur(300);
+  hasil.jedaDariLuarMenghentikan = !berbunyi() &&
+    window.J.bersuara === false && antreanSuara.length === 0 &&
+    !diputar.includes('p:j106b:100');
 
   return JSON.stringify(hasil);
 })()
