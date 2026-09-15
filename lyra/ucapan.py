@@ -28,18 +28,29 @@ from __future__ import annotations
 
 import re
 
-# "[UCAP 直したよ]" — kalimat yang benar-benar diucapkan.
+# "[UCAP 直したよ | Udah kok]" — apa yang benar-benar diucapkan.
 #
 # Bentuk polanya menyalin buka.py, termasuk alasannya: TIDAK diikat ^...$
 # supaya penanda di tengah kalimat tetap terbuang (kalau tidak, TTS
-# membacakan "kurung siku UCAP" keras-keras), dan `[^\]]*` yang tidak rakus
-# supaya dua penanda dalam satu baris tidak menyatu jadi satu kalimat ngawur.
-_PENANDA = re.compile(r"\[UCAP\b([^\]]*)\]", re.IGNORECASE)
+# membacakan "kurung siku UCAP" keras-keras).
+#
+# Isinya boleh melintasi baris — versi ucapan jawaban panjang ditulis
+# berparagraf — tapi tidak boleh memuat `[` maupun `]`. Tanpa larangan `[`,
+# `[UCAP` yang lupa ditutup menelan seluruh teks sampai `]` berikutnya di mana
+# pun, termasuk "[42]" tiga paragraf di bawahnya. Larangan yang sama membuat
+# dua penanda tidak bisa menyatu jadi satu kalimat ngawur.
+_PENANDA = re.compile(r"\[UCAP\b([^\[\]]*)\]", re.IGNORECASE)
 
 # Pemisah kedua bahasa di dalam penanda. Bentuk lebar "｜" ikut diterima:
 # model yang sedang menulis bahasa Jepang gampang memakainya tanpa sadar,
 # dan penanda yang tidak terbaca berarti kalimat layarnya hilang diam-diam.
 _PEMISAH = re.compile(r"\s*[|｜]\s*")
+
+# Pengganti sementara penanda selagi teks dibersihkan. Penanda kini bisa
+# melintasi baris, jadi baris mana yang tadinya berisi penanda tidak bisa lagi
+# ditentukan dengan membandingkan baris sebelum dan sesudah. NUL tidak pernah
+# muncul di jawaban model.
+_BEKAS = "\x00"
 
 # Kalimat tetap milik LYRA, bukan milik model. Kuncinya dipakai di main.py
 # dan ear.py; teks Indonesianya tetap tinggal di sana supaya kode itu masih
@@ -80,8 +91,13 @@ IZIN_JA = {
 def pisahkan(jawaban: str) -> tuple[str, str, str]:
     """Pisahkan penanda [UCAP jepang | indonesia] dari teks jawaban.
 
-    Kembalikan tiga hal: teks bersih untuk panel detail, kalimat Jepang untuk
-    speaker, dan kalimat Indonesia untuk layar.
+    Kembalikan tiga hal: teks bersih untuk panel detail, versi ucapan
+    berbahasa Jepang untuk speaker, dan kalimat penutup Indonesia untuk layar.
+
+    Sisi Jepangnya SELURUH jawaban versi ucapan, bukan satu kalimat — pengguna
+    ingin jawaban panjang dibacakan utuh (2026-09-15). Karena itu ia boleh
+    berbaris-baris, dan pemisahnya adalah `|` yang TERAKHIR: sisi kiri yang
+    panjang lebih mungkin memuat `|` daripada kalimat penutup yang pendek.
 
     KENAPA KEDUANYA DI DALAM SATU PENANDA: layar dan speaker harus mengatakan
     hal yang sama, dan selama keduanya ditulis terpisah model bebas membuatnya
@@ -108,29 +124,40 @@ def pisahkan(jawaban: str) -> tuple[str, str, str]:
     dengan ambil_ringkasan() yang mengambil baris terakhir: kalimat penutup
     ada di bawah.
     """
-    baris_bersih: list[str] = []
     jepang = ""
     indonesia = ""
 
-    for baris in jawaban.splitlines():
-        def ambil(cocok: re.Match) -> str:
-            nonlocal jepang, indonesia
-            isi = cocok.group(1).strip()
-            if not isi:
-                return ""
-            bagian = _PEMISAH.split(isi, maxsplit=1)
-            jepang = bagian[0].strip()
-            indonesia = bagian[1].strip() if len(bagian) > 1 else ""
-            return indonesia
+    def ambil(cocok: re.Match) -> str:
+        nonlocal jepang, indonesia
+        isi = cocok.group(1).strip()
+        if not isi:
+            return _BEKAS
+        jepang, indonesia = _belah(isi)
+        return _BEKAS + indonesia + _BEKAS
 
-        sisa = _PENANDA.sub(ambil, baris)
-
-        if sisa == baris:                 # tidak ada penanda di baris ini
+    baris_bersih: list[str] = []
+    for baris in _PENANDA.sub(ambil, jawaban).splitlines():
+        if _BEKAS not in baris:           # tidak ada penanda di baris ini
             baris_bersih.append(baris)
-        elif sisa.strip():                # kalimat Indonesianya, atau sisanya
-            baris_bersih.append(sisa.strip())
+            continue
+        sisa = baris.replace(_BEKAS, "").strip()
+        if sisa:                          # kalimat Indonesianya, atau sisanya
+            baris_bersih.append(sisa)
 
     return "\n".join(baris_bersih).strip(), jepang, indonesia
+
+
+def _belah(isi: str) -> tuple[str, str]:
+    """Belah isi penanda di pemisah TERAKHIR jadi (jepang, indonesia).
+
+    Sisi Indonesia diratakan jadi satu baris: ia tampil sebagai satu kalimat
+    di layar dan masuk log yang dibaca per baris.
+    """
+    pemisah = list(_PEMISAH.finditer(isi))
+    if not pemisah:
+        return isi, ""
+    akhir = pemisah[-1]
+    return isi[:akhir.start()].strip(), " ".join(isi[akhir.end():].split())
 
 
 def untuk_speaker(kalimat: str, bahasa: str, ringkasan: str) -> str:

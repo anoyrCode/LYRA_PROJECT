@@ -585,6 +585,12 @@ def test_penanda_ucap_disembunyikan_selagi_diketik():
     assert bersihkan_tumbuh("Beres.\n[UCAP 直したよ。]") == "Beres."
 
 
+def test_penanda_ucap_berbaris_banyak_disembunyikan_selagi_diketik():
+    """Versi ucapan jawaban panjang diketik berbaris-baris, dan selama belum
+    ditutup ia tidak boleh berkelebat di layar."""
+    assert bersihkan_tumbuh("Beres.\n[UCAP 一行目。\n二行目") == "Beres."
+
+
 def test_bahasa_jepang_menyisipkan_instruksi_ucap(tmp_path):
     sumber = tmp_path / "config" / "lyra.toml"
     Otak(KonfigPalsu(sumber=sumber, bahasa_suara="ja")).susun_perintah()

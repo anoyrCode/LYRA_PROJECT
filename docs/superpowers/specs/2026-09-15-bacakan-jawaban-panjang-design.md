@@ -137,9 +137,10 @@ Dua perubahan, keduanya dijaga tes:
 1. **Penanda boleh melintasi baris.** Sekarang teks diurai per baris, jadi
    penanda yang isinya berbaris-baris tidak tertangkap sama sekali — dan
    seluruh versi ucapan ikut tampil mentah di panel detail. Penguraian
-   dipindah ke seluruh teks. Pola `[^\]]*` sudah menerima baris baru begitu
-   diterapkan ke teks utuh; perilaku "baris yang isinya cuma penanda dibuang"
-   dipertahankan.
+   dipindah ke seluruh teks, dengan pola isi `[^\[\]]*`: baris baru diterima,
+   `[` tidak. Tanpa larangan itu, `[UCAP` yang lupa ditutup menelan teks
+   sampai `]` berikutnya di mana pun. Perilaku "baris yang isinya cuma
+   penanda dibuang" dipertahankan.
 2. **Pemisah bahasa adalah `|` TERAKHIR, bukan yang pertama.** Sisi kiri kini
    panjang dan lebih mungkin memuat `|`; sisi kanan satu kalimat pendek. Membelah
    di `|` pertama akan memotong versi ucapan dan menjadikan sisanya kalimat
