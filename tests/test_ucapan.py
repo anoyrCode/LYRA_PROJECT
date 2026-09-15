@@ -143,6 +143,24 @@ def test_penanda_yang_tidak_ditutup_tidak_menelan_baris_berikutnya():
     assert "Lihat catatan [42] ya." in bersih
 
 
+def test_penanda_langsung_diikuti_huruf_jepang_tetap_terbaca():
+    """`\\b` menganggap huruf Jepang sebagai huruf kata, jadi "[UCAPテスト"
+    tidak punya batas kata sesudah UCAP dan seluruh penanda lolos tak terbaca —
+    kini yang hilang seluruh versi ucapan, bukan satu kalimat."""
+    _, jepang, indo = ucapan.pisahkan("[UCAPテストだよ。 | Ini tes.]")
+    assert jepang == "テストだよ。"
+    assert indo == "Ini tes."
+
+
+def test_kata_ucapan_di_teks_biasa_bukan_penanda():
+    """Batas sesudah UCAP tetap dijaga untuk huruf latin: "[UCAPAN ...]" di
+    teks biasa bukan penanda."""
+    teks = "Lihat bagian [UCAPAN TERIMA KASIH] di bawah."
+    bersih, jepang, _ = ucapan.pisahkan(teks)
+    assert jepang == ""
+    assert bersih == teks
+
+
 # ---------- kalimat milik LYRA sendiri ----------
 
 def test_sistem_bahasa_indonesia_mengembalikan_teks_asli():

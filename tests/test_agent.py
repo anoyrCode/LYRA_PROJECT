@@ -615,7 +615,7 @@ def test_instruksi_jepang_membacakan_seluruh_jawaban(tmp_path):
     assert "seluruh jawabanmu" in datar
     assert "hanya berlaku untuk sisi KANAN" in datar
     assert "コードは画面を見てね" in datar
-    assert "Jangan menulis `[` atau `]` di sisi kiri" in datar
+    assert "Jangan menulis `[` atau `]` di kedua sisi" in datar
 
 
 def test_contoh_instruksi_jepang_bisa_diurai_dan_menaati_aturannya(tmp_path):

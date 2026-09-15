@@ -359,9 +359,9 @@ Aturannya:
   frasa pendek seperti 「コードは画面を見てね」.
 - **Daftar diubah jadi kalimat** (まず…、次に…、最後に…), jangan dibacakan
   sebagai butir bernomor.
-- **Jangan menulis `[` atau `]` di sisi kiri, dan jangan `|` di sisi kanan.**
-  Kurung siku menutup penanda terlalu cepat, dan `|` yang terakhir adalah
-  pemisah kedua sisi.
+- **Jangan menulis `[` atau `]` di kedua sisi, dan jangan `|` di sisi kanan.**
+  Kurung siku membuat penanda tidak terbaca sama sekali — seluruh ucapanmu
+  hilang — dan `|` yang terakhir adalah pemisah kedua sisi.
 - **Penanda ini bagian paling akhir jawabanmu,** boleh berbaris-baris. Jangan
   menulis apa pun sesudahnya. Penanda lain ([CATAT], [BUKA], [WEB]) tetap
   ditaruh sebelumnya dan tidak disebut di sisi kiri.

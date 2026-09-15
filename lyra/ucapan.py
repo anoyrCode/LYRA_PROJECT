@@ -39,7 +39,12 @@ import re
 # `[UCAP` yang lupa ditutup menelan seluruh teks sampai `]` berikutnya di mana
 # pun, termasuk "[42]" tiga paragraf di bawahnya. Larangan yang sama membuat
 # dua penanda tidak bisa menyatu jadi satu kalimat ngawur.
-_PENANDA = re.compile(r"\[UCAP\b([^\[\]]*)\]", re.IGNORECASE)
+#
+# Sesudah UCAP dipakai `(?![A-Za-z0-9_])`, bukan `\b`. `\b` menganggap huruf
+# Jepang sebagai huruf kata, jadi "[UCAPテスト" tidak punya batas kata dan
+# seluruh penanda lolos tak terbaca — sekarang itu berarti seluruh versi
+# ucapan hilang. Larangan huruf latin tetap menjaga "[UCAPAN ...]".
+_PENANDA = re.compile(r"\[UCAP(?![A-Za-z0-9_])([^\[\]]*)\]", re.IGNORECASE)
 
 # Pemisah kedua bahasa di dalam penanda. Bentuk lebar "｜" ikut diterima:
 # model yang sedang menulis bahasa Jepang gampang memakainya tanpa sadar,
