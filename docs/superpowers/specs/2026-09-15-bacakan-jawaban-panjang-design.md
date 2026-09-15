@@ -1,7 +1,7 @@
 # Membacakan Jawaban Panjang Lewat Suara Jepang
 
 **Tanggal:** 2026-09-15
-**Status:** Desain, menunggu tinjauan pengguna
+**Status:** Diimplementasikan 2026-09-16
 
 ---
 
@@ -78,9 +78,10 @@ Dua kesimpulan:
    paralel.
 
 Jeda sebelum suara mulai juga ikut model: cerita di bagian 2 selesai ditulis
-dalam 17 detik, dan dengan versi Jepang ikut ditulis perkiraannya sekitar dua
-kali lipat. **Angka itu perkiraan, belum diukur** — diukur di uji
-ujung-ke-ujung (bagian 7.3).
+dalam 17 detik tanpa versi Jepang. Diukur ujung-ke-ujung 2026-09-16 dengan
+versi Jepang ikut ditulis: jawaban cerita tiba 23,1 detik setelah perintah,
+potongan audio pertama 26,3 detik, 5 potongan, versi ucapan 634 huruf.
+Perkiraan awal "sekitar dua kali lipat" ternyata terlalu pesimis.
 
 ## 5. Pendekatan
 

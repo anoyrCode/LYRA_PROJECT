@@ -39,7 +39,7 @@ yang dijalankan Claude selama sesi pengembangan). Cek dengan
 ## Menguji
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest              # 449 tes, semua harus lulus
+.\.venv\Scripts\python.exe -m pytest              # 475 tes, semua harus lulus
 .\.venv\Scripts\python.exe -m pytest -m "not jaringan"   # tanpa internet
 ```
 
@@ -68,9 +68,9 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/ear.py` | Server WebSocket + HTTP, termasuk endpoint `/izin` untuk approval |
 | `lyra/ear_page.html` | Seluruh antarmuka — mikrofon, dialog izin, percakapan, suara |
 | `lyra/vendor/` | three.js (versi dikunci) + `kepala.bin` — dilayani lokal, daftar putih di `ear.py` |
-| `lyra/tts.py` | edge-tts → data URI, diputar browser (PowerShell terbukti tidak andal) |
-| `lyra/ucapan.py` | Apa yang keluar dari speaker dan dalam bahasa apa — penanda `[UCAP jepang \| indonesia]` + kalimat LYRA sendiri versi Jepang |
-| `lyra/ui.py` | Jembatan tipis: memanggil `telinga.kirim()` dengan JSON |
+| `lyra/tts.py` | edge-tts → data URI per potongan kalimat (`pecah_ucapan`), diputar browser berurutan (PowerShell terbukti tidak andal) |
+| `lyra/ucapan.py` | Apa yang keluar dari speaker dan dalam bahasa apa — penanda `[UCAP seluruh jawaban jepang \| penutup indonesia]` + kalimat LYRA sendiri versi Jepang |
+| `lyra/ui.py` | Jembatan tipis: memanggil `telinga.kirim()` dengan JSON; bacaan suara dibuat di latar dan bernomor |
 | `lyra/tugas.py` | Parser tugas coding — baca/urai checklist markdown dari vault Obsidian |
 | `lyra/agenda.py` | Kembaran `tugas.py` untuk agenda — satu berkas `<vault>/Agenda.md` |
 | `lyra/catat.py` | **Satu-satunya** kode yang menulis ke vault. Lihat keputusan di bawah |
@@ -82,6 +82,7 @@ salah sampai terlihat seperti regresi. Pakai `taskkill /PID <pid> /T /F`.
 | `lyra/sistem.py` | Metrik CPU/RAM/disk/baterai untuk panel Status Sistem (`psutil`) |
 | `lyra/kejadian.py` | Catatan kejadian sesi — sumber panel Aktivitas dan Notifikasi |
 | `tools/periksa_halaman.py` | Alat dev: kemudikan Chrome headless, evaluasi JS, ambil gambar |
+| `tools/uji_antrean_suara.py` | Alat dev: uji antrean suara halaman di Chrome headless — Telinga sungguhan, audio tiruan |
 | `tools/sarikan_kepala.py` | Alat dev: sarikan geometri kepala dari .glb jadi `kepala.bin` |
 | `refrensi_desain/refrensi2.png` | Mockup acuan tampilan. Warna dan proporsi diukur dari sini |
 | `config/lyra.toml` | Model, suara, hotkey, proyek aktif |
@@ -289,6 +290,17 @@ penutup, cuma sekarang dalam dua bahasa. Sisi Indonesianya disisipkan kembali
 menggantikan penanda di teks bersih, supaya jawaban di panel detail tidak
 berakhir menggantung di tengah daftar.
 
+**Sejak 2026-09-15 sisi Jepangnya SELURUH jawaban versi ucapan, bukan satu
+kalimat** — pengguna ingin jawaban panjang dibacakan utuh. Ini tidak membuka
+lagi kegagalan di atas: penandanya tetap satu; yang bertambah panjang isinya,
+bukan jumlahnya. Sisi kanan tetap satu kalimat penutup, dan instruksinya
+menyatakan batas 15 kata dari `watak.md` hanya berlaku di sisi itu — tanpa
+pengecualian tertulis, model menerima dua perintah yang bertentangan. Kode,
+path, URL, dan perintah terminal tidak masuk sisi kiri. Pemisahnya `|` yang
+TERAKHIR, dan isi penanda tidak boleh memuat `[`: penanda kini boleh
+melintasi baris, dan `[UCAP` yang lupa ditutup akan menelan teks sampai `]`
+berikutnya di mana pun.
+
 Saklarnya `[suara] bahasa` (bukan `[telinga] bahasa`, yang mengatur pengenalan
 suara dan tetap `id-ID` — pengguna tetap berbicara bahasa Indonesia). Nilai
 `"id"` harus benar-benar tidak mengubah apa pun: blok instruksinya tidak
@@ -303,6 +315,26 @@ masuk ke log dan panel Aktivitas.
 wataknya sendiri apa adanya dan tidak boleh tahu apa pun tentang pengguna,
 termasuk setelan suaranya. Karena itu ringkasannya tetap Indonesia, dan
 `main.py` mengucapkan kalimat tetap (`web_selesai`) alih-alih membacakannya.
+
+**Suara dikirim per potongan kalimat, bukan satu MP3 utuh.** Audio edge-tts
+baru bisa dikirim setelah seluruhnya jadi. Diukur 2026-09-15: jawaban 1.248
+huruf butuh 18,5 detik — hening selama itu setelah jawabannya muncul.
+`tts.pecah_ucapan()` memotongnya per ~150 huruf di akhir kalimat, dan
+`Tampilan.ucapkan()` membuat serta mengirim potongan satu per satu dari tugas
+latar, lalu langsung kembali. Diukur ujung-ke-ujung 2026-09-16: cerita 634
+huruf tiba sebagai jawaban 23,1 detik setelah perintah, dan potongan audio
+pertamanya 3,2 detik sesudah itu (5 potongan). Jangan kembalikan ke menunggu:
+loop utama menunggu `satu_putaran()`, jadi perintah berikutnya ikut tertahan.
+
+**Bacaan bernomor; potongan milik bacaan yang dipotong ditolak halaman.**
+Hotkey, tombol mikrofon, chip, kotak ketik, dan mematikan ikon suara
+menghentikan bacaan. Menghentikan audio saja tidak cukup, karena dua balapan:
+Python terus mengirim potongan sampai perintah berikutnya tiba, dan potongan
+pertama baru tiba satu-dua detik setelah jawaban. Karena itu Python
+mengumumkan `{"bacaan": n}` SEBELUM audio pertama dibuat, dan halaman
+menandai nomor terakhir yang DIKETAHUI — bukan yang sedang diputar — sebagai
+dipotong. Tanpa itu potongan yang telat berbunyi selagi mikrofon
+mendengarkan. Perilaku ini diuji `tools/uji_antrean_suara.py`, bukan pytest.
 
 **Nada suara edge-tts jangan lebih dari ~+30Hz.** Di atas itu suaranya
 digeser (bukan dibentuk ulang) dan terdengar tipis/palsu — dikeluhkan
@@ -488,9 +520,15 @@ yang diterima klien uji.
   hal berbeda, sudah direproduksi dari log dan diperbaiki (lihat "Kedua
   bahasa WAJIB satu penanda" di atas). **Belum dicoba dengan mikrofon**, dan
   **dialog izin berbahasa Jepang belum pernah muncul di depan manusia
-  sungguhan** — cuma diuji lewat pytest. Perubahannya (2026-09-10/11) ada di
-  working tree, **belum di-commit** — jalankan `/code-review` dulu sebelum
-  commit kalau sesi berikutnya melanjutkan ini.
+  sungguhan** — cuma diuji lewat pytest. Perubahannya sudah di-commit
+  (`1ed75a3`).
+- **Membacakan jawaban panjang (2026-09-15/16)** sudah diuji lewat pytest,
+  `tools/uji_antrean_suara.py`, dan ujung-ke-ujung dengan Claude asli lewat
+  WebSocket, tapi **belum pernah terdengar dari speaker sungguhan** dan
+  **belum pernah dipotong dengan hotkey dan mikrofon sungguhan**. Coba
+  sendiri: minta *"ceritakan kisah misteri yang agak panjang"*, lalu tekan
+  hotkey di tengah cerita — suaranya harus langsung berhenti, dan pengenalan
+  suara tidak boleh menangkap sisa suara LYRA.
 
 ## Konteks pengguna
 
