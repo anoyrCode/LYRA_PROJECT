@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from lyra import ucapan
 from lyra.agent import (Otak, ambil_ringkasan, bersihkan_tumbuh,
                         cari_claude, pesan_penolakan)
 
@@ -596,6 +597,37 @@ def test_bahasa_jepang_menyisipkan_instruksi_ucap(tmp_path):
     Otak(KonfigPalsu(sumber=sumber, bahasa_suara="ja")).susun_perintah()
     isi = (sumber.parent / "watak_gabungan.md").read_text(encoding="utf-8")
     assert "[UCAP" in isi
+
+
+def _instruksi_jepang(tmp_path) -> str:
+    sumber = tmp_path / "config" / "lyra.toml"
+    Otak(KonfigPalsu(sumber=sumber, bahasa_suara="ja")).susun_perintah()
+    return (sumber.parent / "watak_gabungan.md").read_text(encoding="utf-8")
+
+
+def test_instruksi_jepang_membacakan_seluruh_jawaban(tmp_path):
+    """Speaker kini membacakan seluruh jawaban, bukan cuma kalimat penutup.
+
+    Batas 15 kata wajib dinyatakan hanya berlaku di sisi kanan: watak.md tetap
+    termuat dan menyuruh kalimat yang diucapkan maksimal 15 kata. Tanpa
+    pengecualian tertulis, model menerima dua perintah yang bertentangan."""
+    datar = " ".join(_instruksi_jepang(tmp_path).split())
+    assert "seluruh jawabanmu" in datar
+    assert "hanya berlaku untuk sisi KANAN" in datar
+    assert "コードは画面を見てね" in datar
+    assert "Jangan menulis `[` atau `]` di sisi kiri" in datar
+
+
+def test_contoh_instruksi_jepang_bisa_diurai_dan_menaati_aturannya(tmp_path):
+    """Model meniru contoh lebih setia daripada aturan. Contoh jawaban panjang
+    harus benar-benar terurai jadi versi ucapan berbaris banyak, dan sisi
+    Jepangnya sendiri tidak boleh memuat huruf latin — kode, path, dan romaji
+    semuanya terdengar rusak. Contoh itu penanda terakhir di prompt, jadi
+    pisahkan() mengambilnya."""
+    _, jepang, indo = ucapan.pisahkan(_instruksi_jepang(tmp_path))
+    assert "\n" in jepang
+    assert not any(c.isascii() and c.isalpha() for c in jepang), jepang
+    assert indo == "Dua-duanya salah ketik nama fungsi."
 
 
 def test_bahasa_indonesia_tidak_menyisipkan_instruksi_apa_pun(tmp_path):

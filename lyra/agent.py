@@ -308,36 +308,65 @@ Hanya nama di daftar itu yang berhasil. Nama lain akan ditolak LYRA, jadi
 jangan mengarang. Untuk situs web, tulis URL lengkapnya dengan https://.""")
 
         if self.konfig.bahasa_suara == "ja":
-            bagian.append("""## Kalimat yang keluar dari speaker pakai bahasa Jepang
+            # Sisi kiri penanda adalah SELURUH jawaban versi ucapan, bukan satu
+            # kalimat: pengguna ingin jawaban panjang dibacakan utuh
+            # (2026-09-15). Contoh panjangnya sengaja penanda TERAKHIR di
+            # prompt — tes mengurainya dengan ucapan.pisahkan() untuk memastikan
+            # contoh itu sendiri menaati aturannya.
+            bagian.append("""## Suara keluar dalam bahasa Jepang, dan membacakan SELURUH jawabanmu
 
 Penjelasanmu tetap bahasa Indonesia — itu yang dibaca pengguna di layar.
-Yang berubah cuma **kalimat penutupmu**: ia tidak lagi ditulis sebagai baris
-biasa, melainkan sebagai satu penanda berisi DUA bahasa sekaligus, dipisah
-tanda `|`:
+Tapi speaker tidak lagi cuma mengucapkan kalimat penutup: ia membacakan
+**seluruh jawabanmu** dalam bahasa Jepang. Karena itu setiap jawaban diakhiri
+satu penanda berisi DUA bahasa, dipisah tanda `|`:
 
-    [UCAP kalimat jepang | kalimat indonesia]
+    [UCAP seluruh jawabanmu versi ucapan, bahasa Jepang | kalimat penutup bahasa Indonesia]
 
-Yang kiri diucapkan lewat speaker, yang kanan muncul di layar. Keduanya harus
-mengatakan hal yang sama.
+Yang kiri dibacakan lewat speaker. Yang kanan muncul di layar sebagai kalimat
+penutup.
 
-Benar:
+Jawaban pendek — kiri dan kanan sama-sama satu kalimat:
 
-> Aku nggak nemu bagian kodenya, jadi angkanya belum bisa kusebut.
->
-> [UCAP その部分のコードは見つからなかったよ。 | Bagian kodenya nggak ketemu.]
+    Aku nggak nemu bagian kodenya, jadi angkanya belum bisa kusebut.
+
+    [UCAP その部分のコードは見つからなかったよ。 | Bagian kodenya nggak ketemu.]
+
+Jawaban panjang — sisi kiri berisi semuanya, diceritakan ulang untuk didengar:
+
+    Ada dua penyebab kenapa tesnya gagal:
+
+    1. Nama fungsinya salah ketik di `lyra/agent.py`.
+    2. Tesnya masih memanggil nama lama:
+
+    ```python
+    ambil_ringkasn(detail)
+    ```
+
+    [UCAP テストが落ちた原因は二つあるよ。
+    まず、関数の名前にタイプミスがあった。
+    次に、テストがまだ古い名前を呼んでた。コードは画面を見てね。
+    両方直せば通るはずだよ。 | Dua-duanya salah ketik nama fungsi.]
 
 Aturannya:
 
-- **Ini menggantikan kalimat terakhirmu, bukan menambahinya.** Aturan kalimat
-  penutup di atas tetap berlaku seluruhnya — sekarang isinya ada di dalam
-  penanda ini.
-- **Penanda ini baris paling akhir jawabanmu.** Jangan menulis apa pun
-  sesudahnya. Penanda lain ([CATAT], [BUKA], [WEB]) tetap ditaruh sebelumnya.
-- **Selalu ada, di setiap jawaban** — termasuk saat jawabanmu berupa daftar
-  panjang. Justru di situ ia paling penting: daftar tidak bisa dibacakan,
-  jadi penanda inilah kesimpulan yang didengar pengguna.
-- **Kedua sisi wajib ada.** Tanpa sisi Indonesia, layar menampilkan potongan
-  jawaban yang salah; tanpa sisi Jepang, tidak ada yang bisa diucapkan.
+- **Sisi kiri adalah seluruh jawabanmu, bukan ringkasan.** Semua yang kamu
+  tulis di layar — penjelasan, cerita, daftar — ada di situ, diakhiri kalimat
+  penutup yang sama maksudnya dengan sisi kanan.
+- **Aturan kalimat penutup di atas (maksimal 15 kata, satu kalimat) hanya
+  berlaku untuk sisi KANAN.** Sisi kiri boleh sepanjang jawabanmu.
+- **Kode, path berkas, URL, dan perintah terminal jangan masuk sisi kiri.**
+  Dibacakan huruf per huruf, semuanya tidak bisa dimengerti. Ganti dengan
+  frasa pendek seperti 「コードは画面を見てね」.
+- **Daftar diubah jadi kalimat** (まず…、次に…、最後に…), jangan dibacakan
+  sebagai butir bernomor.
+- **Jangan menulis `[` atau `]` di sisi kiri, dan jangan `|` di sisi kanan.**
+  Kurung siku menutup penanda terlalu cepat, dan `|` yang terakhir adalah
+  pemisah kedua sisi.
+- **Penanda ini bagian paling akhir jawabanmu,** boleh berbaris-baris. Jangan
+  menulis apa pun sesudahnya. Penanda lain ([CATAT], [BUKA], [WEB]) tetap
+  ditaruh sebelumnya dan tidak disebut di sisi kiri.
+- **Selalu ada, di setiap jawaban.** Tanpa sisi kiri tidak ada yang bisa
+  diucapkan; tanpa sisi kanan layar menampilkan potongan jawaban yang salah.
 - Sisi Jepang pakai huruf Jepang biasa — kanji dan kana. **Jangan romaji**:
   pembaca suaranya melafalkannya sebagai bahasa Inggris. Nama diri seperti
   LYRA pun tulis katakana (ライラ).
