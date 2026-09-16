@@ -161,6 +161,46 @@ def test_kata_ucapan_di_teks_biasa_bukan_penanda():
     assert bersih == teks
 
 
+def test_kurung_siku_di_isi_penanda_tidak_membuang_seluruh_ucapan():
+    """Isi penanda tidak boleh memuat kurung siku, dan model diberi tahu begitu.
+    Kalau tetap terjadi, pola ketatnya tidak cocok sama sekali: penanda bocor
+    mentah ke layar dan seluruh ucapan hilang. Pengurai longgar — penanda
+    TERAKHIR sampai `]` TERAKHIR — menyelamatkan kasus itu."""
+    bersih, jepang, indo = ucapan.pisahkan(
+        "Udah kok.\n[UCAP 直しといたよ。 | Cek [README] ya.]")
+    assert jepang == "直しといたよ。"
+    assert indo == "Cek [README] ya."
+    assert "[UCAP" not in bersih
+
+
+def test_penanda_terakhir_tanpa_pemisah_tidak_mengosongkan_kalimat_layar():
+    """Model kadang menulis penanda kedua tanpa sisi Indonesia. Mengosongkan
+    kalimat layar membuat ambil_ringkasan() jatuh ke baris tengah jawaban, dan
+    layar lalu mengatakan hal yang berbeda dari speaker — persis kejadian
+    2026-09-10 yang jadi alasan seluruh modul ini."""
+    _, jepang, indo = ucapan.pisahkan(
+        "[UCAP はじめ。 | Kalimat penutup.]\nteks biasa\n[UCAP おわり。]")
+    assert jepang == "おわり。"
+    assert indo == "Kalimat penutup."
+
+
+def test_dua_penanda_satu_baris_hanya_menyisakan_kalimat_terakhir():
+    """Yang dipakai layar cuma kalimat dari penanda terakhir, jadi panel detail
+    tidak boleh menampilkan kalimat penanda sebelumnya."""
+    bersih, jepang, indo = ucapan.pisahkan("[UCAP AAA | satu] [UCAP BBB | dua]")
+    assert (jepang, indo) == ("BBB", "dua")
+    assert bersih == "dua"
+
+
+def test_izin_jepang_menutupi_semua_aksi_yang_ditanyakan():
+    """Aksi yang ada di ear.py tapi tidak di sini diucapkan sebagai nama
+    internal mentah — "KlikTomboloを使ってもいい？". CLAUDE.md sudah mencatat
+    aturannya untuk _UCAPAN; ini yang menjaganya untuk sisi Jepang."""
+    from lyra.ear import _UCAPAN      # lokal: menjaga impor berkas ini tetap tipis
+
+    assert set(ucapan.IZIN_JA) == set(_UCAPAN)
+
+
 # ---------- kalimat milik LYRA sendiri ----------
 
 def test_sistem_bahasa_indonesia_mengembalikan_teks_asli():

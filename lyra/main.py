@@ -11,7 +11,7 @@ from pathlib import Path
 from lyra import (agenda, aplikasi, buka, catat, chrome, kejadian, pengemudi,
                   sistem, tugas, ucapan)
 from lyra.agent import Otak
-from lyra.config import muat, periksa_api_key
+from lyra.config import muat, peringatan_suara, periksa_api_key
 from lyra.ear import PortTerpakai, Telinga
 from lyra.hotkey import Pendengar
 from lyra.ui import Tampilan, potong
@@ -396,6 +396,13 @@ async def jalankan() -> None:
         sys.exit(1)
 
     konfig = muat(BERKAS_KONFIG)
+    # Pasangan bahasa dan nama suara yang tidak cocok tidak menghasilkan galat
+    # apa pun — cuma bunyi yang tidak bisa dimengerti, karena edge-tts membaca
+    # teks apa adanya menurut fonetik bahasa suaranya. Diperingatkan, bukan
+    # ditolak: yang rusak cuma suaranya, LYRA selebihnya tetap berguna.
+    tak_cocok = peringatan_suara(konfig)
+    if tak_cocok:
+        print(f"\n  PERINGATAN: {tak_cocok}\n", file=sys.stderr)
     tombol = sebut_hotkey(konfig.kombinasi)
 
     telinga = Telinga(konfig.port, konfig.bahasa, tombol=tombol,

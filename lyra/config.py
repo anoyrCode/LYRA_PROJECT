@@ -183,6 +183,36 @@ def _setelan_web(data: dict) -> SetelanWeb:
     )
 
 
+def _bahasa_suara(nilai) -> str:
+    """Normalkan saklar bahasa speaker jadi "ja" atau "id".
+
+    Pencocokannya dulu persis `== "ja"`, jadi "JA", "ja-JP", atau "jp" — semua
+    wajar ditulis orang — diam-diam berarti "id": kalimat Indonesia dibacakan
+    dengan suara Jepang, bunyi rusak yang justru jadi alasan ucapan.py ada.
+    """
+    teks = str(nilai).strip().lower()
+    return "ja" if teks.startswith(("ja", "jp")) else "id"
+
+
+def peringatan_suara(konfig: "Konfigurasi") -> str:
+    """Peringatan kalau bahasa speaker dan nama suaranya tidak sepasang.
+
+    Kosong berarti tidak ada masalah. Pasangan yang salah tidak menghasilkan
+    galat apa pun — cuma bunyi yang tidak bisa dimengerti, karena edge-tts
+    membaca teks apa adanya menurut fonetik bahasa suaranya. Ini peringatan,
+    bukan penolakan: LYRA tetap menyala.
+    """
+    suara_jepang = konfig.suara.lower().startswith("ja-")
+    if suara_jepang and konfig.bahasa_suara != "ja":
+        return (f'Suara "{konfig.suara}" berbahasa Jepang, tapi [suara] bahasa '
+                f'bukan "ja". Kalimat Indonesia akan dibacakan dengan lafal '
+                f"Jepang dan tidak bisa dimengerti.")
+    if konfig.bahasa_suara == "ja" and not suara_jepang:
+        return (f'[suara] bahasa = "ja", tapi suaranya "{konfig.suara}" bukan '
+                f"suara Jepang. Kalimat Jepang akan dilafalkan salah.")
+    return ""
+
+
 def muat(path: Path) -> Konfigurasi:
     path = Path(path)
     data = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -211,7 +241,7 @@ def muat(path: Path) -> Konfigurasi:
         # Nilai bawaan supaya konfigurasi lama tetap bisa dibaca.
         laju=data["suara"].get("laju", "+0%"),
         nada=data["suara"].get("nada", "+0Hz"),
-        bahasa_suara=data["suara"].get("bahasa", "id"),
+        bahasa_suara=_bahasa_suara(data["suara"].get("bahasa", "id")),
         menit_kedaluwarsa=data["sesi"]["menit_kedaluwarsa"],
         proyek_aktif=Path(data["proyek"]["aktif"]),
         daftar_proyek=[Path(p) for p in data["proyek"]["daftar"]],

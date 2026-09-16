@@ -57,6 +57,29 @@ _PEMISAH = re.compile(r"\s*[|｜]\s*")
 # muncul di jawaban model.
 _BEKAS = "\x00"
 
+# Penyelamat kalau pola ketat di atas tidak cocok sama sekali — isi penandanya
+# memuat kurung siku, padahal model sudah dilarang menulisnya. Tanpa ini
+# penanda bocor mentah ke layar dan SELURUH ucapan hilang. Dibaca dari "[UCAP"
+# TERAKHIR sampai "]" TERAKHIR; teks sesudah penanda ikut tertelan kalau ia
+# memuat "]", dan itu risiko yang diterima — aturannya penanda ada di paling
+# akhir jawaban.
+_AWALAN = re.compile(r"\[UCAP(?![A-Za-z0-9_])", re.IGNORECASE)
+_LONGGAR = re.compile(r"\[UCAP(?![A-Za-z0-9_])(.*)\]",
+                      re.IGNORECASE | re.DOTALL)
+
+
+def _longgar(jawaban: str) -> re.Match | None:
+    """Baca penanda TERAKHIR secara longgar, sampai `]` terakhir.
+
+    Dipakai hanya kalau pola ketatnya tidak menemukan apa pun — lihat _LONGGAR.
+    """
+    awal = None
+    for cocok in _AWALAN.finditer(jawaban):
+        awal = cocok
+    if awal is None:
+        return None
+    return _LONGGAR.search(jawaban, awal.start())
+
 # Kalimat tetap milik LYRA, bukan milik model. Kuncinya dipakai di main.py
 # dan ear.py; teks Indonesianya tetap tinggal di sana supaya kode itu masih
 # bisa dibaca tanpa membuka berkas ini.
@@ -132,16 +155,35 @@ def pisahkan(jawaban: str) -> tuple[str, str, str]:
     jepang = ""
     indonesia = ""
 
-    def ambil(cocok: re.Match) -> str:
-        nonlocal jepang, indonesia
+    cocokan = list(_PENANDA.finditer(jawaban))
+    if not cocokan:
+        longgar = _longgar(jawaban)
+        if longgar is not None:
+            cocokan = [longgar]
+
+    potongan: list[str] = []
+    akhir = 0
+    for nomor, cocok in enumerate(cocokan):
         isi = cocok.group(1).strip()
-        if not isi:
-            return _BEKAS
-        jepang, indonesia = _belah(isi)
-        return _BEKAS + indonesia + _BEKAS
+        if isi:
+            jepang, indo_ini = _belah(isi)
+            # Sisi Indonesia yang kosong TIDAK menimpa yang sudah ada. Penanda
+            # terakhir yang lupa sisi Indonesianya akan membuat ambil_ringkasan()
+            # jatuh ke baris tengah jawaban, dan layar lalu mengatakan hal yang
+            # berbeda dari speaker — kejadian 2026-09-10 yang jadi alasan modul
+            # ini ada.
+            indonesia = indo_ini or indonesia
+        # Hanya penanda TERAKHIR yang meninggalkan kalimatnya di teks bersih:
+        # yang tampil di layar cuma kalimat itu, jadi panel detail tidak boleh
+        # ikut menampilkan kalimat penanda sebelumnya.
+        ganti = indonesia if nomor == len(cocokan) - 1 else ""
+        potongan.append(jawaban[akhir:cocok.start()])
+        potongan.append(_BEKAS + ganti + _BEKAS)
+        akhir = cocok.end()
+    potongan.append(jawaban[akhir:])
 
     baris_bersih: list[str] = []
-    for baris in _PENANDA.sub(ambil, jawaban).splitlines():
+    for baris in "".join(potongan).splitlines():
         if _BEKAS not in baris:           # tidak ada penanda di baris ini
             baris_bersih.append(baris)
             continue

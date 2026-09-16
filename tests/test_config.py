@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from lyra.config import muat, periksa_api_key
+from lyra.config import muat, periksa_api_key, peringatan_suara
 
 ISI = """
 [hotkey]
@@ -70,6 +70,50 @@ def test_bahasa_suara_terbaca(tmp_path):
     p.write_text(ISI.replace('[suara]\n', '[suara]\nbahasa = "ja"\n'),
                  encoding="utf-8")
     assert muat(p).bahasa_suara == "ja"
+
+
+@pytest.mark.parametrize("ditulis", ["ja", "JA", " Ja ", "ja-JP", "jp"])
+def test_bahasa_suara_dinormalkan(tmp_path, ditulis):
+    """Pencocokannya dulu persis `== "ja"`, jadi "JA" atau "ja-JP" — dua-duanya
+    wajar ditulis orang — diam-diam berarti "id": kalimat Indonesia dibacakan
+    suara Jepang, bunyi rusak yang justru jadi alasan ucapan.py ada."""
+    p = tmp_path / "suara.toml"
+    p.write_text(ISI.replace('[suara]\n', f'[suara]\nbahasa = "{ditulis}"\n'),
+                 encoding="utf-8")
+    assert muat(p).bahasa_suara == "ja"
+
+
+def test_bahasa_suara_asing_tetap_indonesia(tmp_path):
+    """Yang tidak dikenali jatuh ke saklar mati, bukan ke tebakan."""
+    p = tmp_path / "asing.toml"
+    p.write_text(ISI.replace('[suara]\n', '[suara]\nbahasa = "en"\n'),
+                 encoding="utf-8")
+    assert muat(p).bahasa_suara == "id"
+
+
+def test_peringatan_saat_suara_jepang_tapi_saklarnya_mati(tmp_path):
+    """Pasangan yang tidak cocok tidak menghasilkan galat apa pun — cuma bunyi
+    yang tidak bisa dimengerti. Karena itu diperingatkan saat menyala."""
+    p = tmp_path / "tak-cocok.toml"
+    p.write_text(ISI.replace('nama = "id-ID-GadisNeural"',
+                             'nama = "ja-JP-NanamiNeural"'), encoding="utf-8")
+    assert "ja-JP-NanamiNeural" in peringatan_suara(muat(p))
+
+
+def test_peringatan_saat_saklar_jepang_tapi_suaranya_bukan(tmp_path):
+    p = tmp_path / "tak-cocok-2.toml"
+    p.write_text(ISI.replace('[suara]\n', '[suara]\nbahasa = "ja"\n'),
+                 encoding="utf-8")
+    assert peringatan_suara(muat(p))
+
+
+def test_tidak_ada_peringatan_saat_pasangannya_cocok(berkas, tmp_path):
+    assert peringatan_suara(muat(berkas)) == ""
+    p = tmp_path / "cocok-jepang.toml"
+    p.write_text(ISI.replace('[suara]\n', '[suara]\nbahasa = "ja"\n')
+                    .replace('nama = "id-ID-GadisNeural"',
+                             'nama = "ja-JP-NanamiNeural"'), encoding="utf-8")
+    assert peringatan_suara(muat(p)) == ""
 
 
 def test_simpan_mempertahankan_bahasa_suara(tmp_path):

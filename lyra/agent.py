@@ -265,10 +265,6 @@ class Otak:
         if self._watak_khusus is not None:
             return self._watak_khusus
 
-        if (self.konfig.vault is None and not self.konfig.aplikasi
-                and self.konfig.bahasa_suara == "id"):
-            return self.konfig.berkas_watak
-
         isi_watak = (self.konfig.berkas_watak.read_text(encoding="utf-8")
                     if self.konfig.berkas_watak else "")
         bagian = [isi_watak]
@@ -374,6 +370,14 @@ Aturannya:
   bukan bentuk sopan です・ます yang terdengar seperti pengumuman stasiun.
 - Terjemahan maksudnya, bukan kata per kata. Istilah teknis yang memang
   dipakai orang Jepang boleh tetap katakana (ファイル, バグ).""")
+
+        # Tidak ada bagian tambahan berarti tidak ada yang perlu digabung:
+        # pakai berkas wataknya apa adanya. Dulu ini dijaga rantai `and` di
+        # awal fungsi yang harus disunting setiap kali ada bagian baru — tiga
+        # fitur berturut-turut menambahinya, dan yang lupa menambahkannya
+        # berarti bagiannya diam-diam tidak pernah sampai ke model.
+        if len(bagian) == 1:
+            return self.konfig.berkas_watak
 
         gabungan = "\n\n".join(bagian)
         berkas = Path(self.konfig.sumber).parent / "watak_gabungan.md"
