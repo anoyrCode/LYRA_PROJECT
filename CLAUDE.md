@@ -39,7 +39,7 @@ yang dijalankan Claude selama sesi pengembangan). Cek dengan
 ## Menguji
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest              # 481 tes, semua harus lulus
+.\.venv\Scripts\python.exe -m pytest              # 494 tes, semua harus lulus
 .\.venv\Scripts\python.exe -m pytest -m "not jaringan"   # tanpa internet
 ```
 
@@ -305,7 +305,15 @@ Saklarnya `[suara] bahasa` (bukan `[telinga] bahasa`, yang mengatur pengenalan
 suara dan tetap `id-ID` — pengguna tetap berbicara bahasa Indonesia). Nilai
 `"id"` harus benar-benar tidak mengubah apa pun: blok instruksinya tidak
 disisipkan ke watak, dan `untuk_speaker()` mengabaikan `[UCAP ...]` walau
-modelnya iseng menulisnya.
+modelnya iseng menulisnya. Penandanya tetap DIBUANG dari teks walau saklarnya
+mati — kalau tidak, TTS membacakan kurung sikunya keras-keras — dan kalimat
+Indonesianya yang dipakai layar.
+
+Nilai saklarnya dinormalkan: `"JA"`, `"ja-JP"`, dan `"jp"` semuanya berarti
+`"ja"`. Pencocokan persis dulu membuat nilai yang meleset diam-diam berarti
+`"id"`, yaitu kalimat Indonesia dibacakan suara Jepang — bunyi rusak yang
+justru jadi alasan `ucapan.py` ada. LYRA juga memperingatkan saat menyala
+kalau nama suara dan bahasanya tidak sepasang (`peringatan_suara()`).
 
 Layar SELALU bahasa Indonesia. Kalau suatu saat kedua bahasa perlu tampil,
 tambahkan field baru — jangan mengganti `Hasil.ringkasan`, karena ia juga yang

@@ -430,3 +430,36 @@ Diputuskan pengguna sesudah tinjauan:
   dua sampai tiga kali lebih panjang bisa mendekati 60 detik, dan giliran yang
   lewat batas kehilangan seluruh jawabannya. Imbalannya, Claude yang benar-
   benar macet baru dinyatakan "terlalu lama" setelah dua menit.
+
+### Tinjauan commit suara Jepang (`1ed75a3`)
+
+Tinjauan kedua, atas commit yang mendahului fitur ini, menemukan 14 hal. Lima
+di antaranya sudah hilang sendiri karena perbaikan di atas. Yang diperbaiki
+sesudahnya:
+
+- **Kurung siku di isi penanda** membuat pola ketatnya tidak cocok sama
+  sekali, jadi penanda bocor mentah ke layar dan seluruh ucapan hilang.
+  Sekarang ada jalur longgar: penanda TERAKHIR sampai `]` terakhir.
+- **Penanda terakhir tanpa sisi Indonesia** tidak lagi mengosongkan kalimat
+  layar; yang sudah terbaca dari penanda sebelumnya dipertahankan.
+- **Dua penanda dalam satu baris** kini hanya menyisakan kalimat penanda
+  terakhir di panel detail.
+- **Nilai `[suara] bahasa` dinormalkan** ("JA", "ja-JP", "jp" semuanya "ja"),
+  dan LYRA memperingatkan saat menyala kalau nama suara dan bahasanya tidak
+  sepasang.
+- **`IZIN_JA` dijaga tes** supaya kuncinya tidak menyimpang dari `_UCAPAN` di
+  `ear.py` — aturan yang sudah ada di CLAUDE.md, tapi belum pernah diuji.
+- **Rantai `and` di `_siapkan_prompt()` dihapus.** Berkas watak dikembalikan
+  apa adanya kalau tidak ada bagian tambahan yang jadi, jadi menambah bagian
+  baru tidak lagi berarti menyunting dua tempat yang harus sinkron.
+
+Ditolak:
+
+- **"Mode `id` harus mengabaikan penanda sepenuhnya."** Penandanya tetap
+  dibuang dari teks; kalau tidak, TTS membacakan kurung sikunya keras-keras.
+- **"`config/lyra.toml` tidak boleh berisi setelan Jepang."** Berkas itu
+  konfigurasi pribadi pengguna di repo pribadi, dan suara Jepang memang
+  pilihannya sendiri.
+- **"Satukan empat pengurai penanda jadi satu helper."** `ucapan.pisahkan`
+  justru kini berbeda dari tiga lainnya: ia mengurai seluruh teks dan boleh
+  melintasi baris, sementara `catat`, `buka`, dan `pengemudi` per baris.
